@@ -2,13 +2,172 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
-[![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-compatible-blue.svg)](https://modelcontextprotocol.io)
+[![Tests](https://github.com/hunnerchristian4-rgb/public-records-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/hunnerchristian4-rgb/public-records-mcp/actions/workflows/ci.yml)
+[![Tools: 18](https://img.shields.io/badge/tools-18-blue.svg)](#tools)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-success.svg)](package.json)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
+[![GitHub stars](https://img.shields.io/github/stars/hunnerchristian4-rgb/public-records-mcp?style=social)](https://github.com/hunnerchristian4-rgb/public-records-mcp/stargazers)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](GOOD-FIRST-ISSUES.md)
+[![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-compatible-blue.svg)](https://modelcontextprotocol.io)
 
-An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
-Claude — or any MCP client — read-only access to eighteen major public-records and
-open-data sources:
+**18 public-records tools for Claude or any MCP client — Library of Congress, NARA, CourtListener, Census, FRED and more, with zero dependencies.**
+
+```text
+You:    "Search the National Archives for Freedmen's Bureau labor contracts in Chester County."
+Claude: → nara_search { "query": "Freedmen's Bureau labor contract Chester County", "limit": 5 }
+        → normalized JSON per hit: title · date · record group · catalog.archives.gov URL
+```
+
+![Animated terminal demo: npx public-records-mcp, then Claude calls nara_search](demo.svg)
+
+## Zero-Config Quick Start
+
+**No API keys, no signup, no `npm install`.** Nine of the 18 tools work the
+moment the server starts — and two more work keyless at lower rate limits.
+Add free keys later only for the sources you actually use (see
+[API keys](#api-keys)).
+
+### The 9 keyless tools
+
+| Tool | Source | Try it for |
+| --- | --- | --- |
+| `loc_search` | Library of Congress | Photos, maps, manuscripts, books, audio |
+| `chronicling_america_search` | Chronicling America | Full-text historic U.S. newspapers (1770s–1963) |
+| `internet_archive_search` | Internet Archive | Texts, audio, movies, software, web captures |
+| `hathitrust_search` | HathiTrust | Volume lookup by ISBN/OCLC/LCCN/ISSN |
+| `wikipedia_search` | Wikipedia | Article search in any language edition |
+| `sec_edgar_search` | SEC EDGAR | Full-text company filings since 2001 |
+| `federal_register_search` | Federal Register | Rules, notices, presidential documents |
+| `property_records_links` | NY/FL county records | Official deed/assessment search link-outs |
+| `business_registry_links` | NY/DE/FL registries | Official entity-search link-outs |
+
+Bonus, also usable with no key (a free key only raises rate limits):
+`courtlistener_search` (court opinions/dockets/judges) and `census_data`
+(ACS/decennial data). That is **11 of 18 tools running with zero config**.
+
+### One-liner
+
+```sh
+npx -y github:hunnerchristian4-rgb/public-records-mcp
+```
+
+That runs the stdio MCP server straight from GitHub — nothing to clone.
+(Once the package is published to npm, the shorter
+`npx -y public-records-mcp` will work too; it is not on the registry yet,
+so use the `github:` form today.)
+
+Prefer a clone? `git clone https://github.com/hunnerchristian4-rgb/public-records-mcp && cd public-records-mcp && npm test` — zero dependencies, Node.js 18+ only.
+
+### Claude Desktop (zero-config)
+
+Add this to `claude_desktop_config.json` and restart Claude Desktop —
+no `env` block, no keys:
+
+```json
+{
+  "mcpServers": {
+    "public-records": {
+      "command": "npx",
+      "args": ["-y", "github:hunnerchristian4-rgb/public-records-mcp"]
+    }
+  }
+}
+```
+
+Claude Code equivalent:
+
+```sh
+claude mcp add public-records -- npx -y github:hunnerchristian4-rgb/public-records-mcp
+```
+
+Then just ask:
+
+- “Search the Library of Congress for 1870 maps of Chester County, South Carolina.”
+- “Search Chronicling America for newspaper mentions of the Freedmen's Bureau in 1866.”
+- “Full-text search SEC EDGAR for 10-K filings mentioning climate risk since 2024.”
+
+Want all 18? Add an `env` block with free keys — see [API keys](#api-keys)
+and the full config in [Setup in your MCP client](#setup-in-your-mcp-client) below.
+
+> **Companion CLI:** [search-person](https://github.com/hunnerchristian4-rgb/search-person)
+> runs one name across these same sources (11 by default, 18 selectable)
+> and saves a scored Markdown/PDF/HTML report — no MCP client needed.
+
+Sample prompts: [`examples/prompts.md`](examples/prompts.md) · programmatic client: [`examples/node-client.mjs`](examples/node-client.mjs) · Claude Desktop config: [`examples/claude-desktop-config.json`](examples/claude-desktop-config.json)
+
+## Who it's for
+
+### Genealogists & family historians
+
+Brick walls break in newspapers, catalogs, and labor contracts — not in
+another same-name hint. Search historic newspaper OCR, LOC maps/photos,
+NARA federal-record descriptions (including Freedmen's Bureau records),
+DPLA's aggregated local-archive metadata, and Census context, then follow
+the returned primary-source URLs to verify. Same name ≠ same person:
+results are leads, not proof.
+
+- “Search Chronicling America for ‘John Smith’ in Chester County newspapers, 1865–1870, and list dates and paper titles.”
+- “Search the National Archives Catalog for Freedmen's Bureau labor contracts in Chester County, South Carolina.”
+- “Find Library of Congress maps of Chester County from around 1870, and Internet Archive texts on South Carolina genealogy.”
+- “What's the total population of every South Carolina county in the 2023 ACS 5-year data?”
+
+### Journalists
+
+Background a company, a candidate, a rule, or a court fight from primary
+sources in one conversation: SEC filings full-text, FEC candidate/committee
+records, Federal Register rules and notices, CourtListener opinions and
+dockets, Congress.gov bills/members, and FRED series for the economic
+context — every hit linked to its source for citation.
+
+- “Full-text search SEC EDGAR for 8-K filings mentioning ‘going concern’ in the last year.”
+- “Search the FEC for committees with ‘Citizens for’ in the name, and the Federal Register for PFAS drinking-water rules.”
+- “Find recent CourtListener opinions mentioning qualified immunity, newest first.”
+- “Pull monthly UNRATE from FRED since 2020 and summarize the turning points.”
+
+### Lawyers & pre-law students
+
+Opinions, dockets, judges, legislation, and agency action without a
+Westlaw/Lexis seat: CourtListener (opinions, RECAP/PACER dockets and
+documents, judges), Congress.gov bills and members, Federal Register
+rules/notices/presidential documents, and LOC/HathiTrust for historical
+legal materials. Research leads only — Shepardize/KeyCite and read the
+full opinion before relying on anything.
+
+- “Search CourtListener for Third Circuit opinions on qualified immunity, sorted by date filed.”
+- “List the latest House bills in the 119th Congress and flag any with ‘voting’ in the title.”
+- “Search the Federal Register for proposed rules on noncompete agreements.”
+- “Look up OCLC 424023 in HathiTrust — is there a full-view copy?”
+
+### Historians & archivists
+
+Primary sources across the big aggregators in one query surface: LOC
+digital collections, Chronicling America newspaper OCR, NARA record
+descriptions, Smithsonian CC0 media, Europeana cultural heritage, DPLA
+local holdings, Internet Archive texts, and HathiTrust volumes — useful
+for scoping what exists before a research trip or an interlibrary loan.
+
+- “Search Europeana for Vermeer paintings held by the Rijksmuseum, with rights statements.”
+- “Find Smithsonian Open Access CC0 portraits of Frederick Douglass.”
+- “Search DPLA for Freedmen's Bureau labor contracts and note which institutions hold them.”
+- “Search the Internet Archive for South Carolina county histories, sorted by downloads.”
+
+### OSINT researchers
+
+Public-records-only investigation with a paper trail: SEC EDGAR full-text,
+FEC candidate/committee records, Federal Register notices, CourtListener
+dockets, Wikipedia orientation, and official link-outs to NY/FL county
+property searches and NY/DE/FL business registries (no free API exists for
+those, so the tools hand you the official search pages instead of scraping
+them). **Public figures and public records only** — do not use these tools
+to profile private individuals or collect personal data about living
+people who are not public figures.
+
+- “Search SEC EDGAR for filings mentioning this company name, 10-K and 8-K only, since 2022.”
+- “Give me the official Delaware business-registry search link for this entity name, and the Miami-Dade property search link.”
+- “Search CourtListener dockets for this public company's name and summarize the most recent filings.”
+- “Search the FEC for committees matching this PAC name.”
+
+
+Read-only access to eighteen major public-records and open-data sources:
 
 - **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
 - **DPLA** (Digital Public Library of America) — aggregated library/archive/museum metadata
@@ -32,6 +191,19 @@ open-data sources:
 Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
 implemented directly in [`src/server.js`](src/server.js), so there is nothing to
 install beyond Node.js 18+ — no SDK, no build step.
+
+
+## Why not just call the APIs yourself?
+
+|  | Wiring 18 APIs by hand | public-records-mcp |
+| --- | --- | --- |
+| Setup | 18 doc sites, 18 auth schemes, 18 response shapes | One MCP config block; 9 tools need no key at all |
+| Auth | A different key/header/env var per source, redaction is on you | Free keys from env vars only, redacted from every error |
+| Failures | One slow archive (loc.gov) hangs your whole pipeline | 15s timeouts (45s + retry for loc.gov), per-tool errors, server stays up |
+| Output | Raw, incompatible JSON per source | Normalized JSON: title · date · URL · source, every time |
+| No-API sources | Scrape county/state sites (ToS risk, constant rot) or skip them | Honest link-outs to the official NY/FL property and NY/DE/FL business searches |
+| In Claude | Paste search results into chat by hand | Claude calls the tools itself and cites primary-source URLs |
+| Dependencies | An SDK + HTTP client per integration | Zero. Hand-rolled stdio JSON-RPC, Node 18+, nothing to audit but this repo |
 
 ## Tools
 
@@ -70,13 +242,7 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 | `DPLA_API_KEY` | `dpla_search` | <https://pro.dp.la/developers/api-key> |
 | `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
 | `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
-| `FRED_API_KEY` | `wikipedia_search` | [Wikipedia REST API](https://en.wikipedia.org/w/rest.php/v1/) | None | Search Wikipedia articles (optional `language`). |
-| `fec_search` | [OpenFEC](https://api.open.fec.gov/developers/) | `FEC_API_KEY` (required, free api.data.gov key) | Search federal candidates or committees by name. |
-| `sec_edgar_search` | [SEC EDGAR full-text](https://www.sec.gov/edgar/search/) | None (declared User-Agent; override via `SEC_EDGAR_USER_AGENT`) | Full-text search filings since 2001; optional `forms`, date range. |
-| `federal_register_search` | [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1) | None | Search rules/notices/presidential documents; optional date range. |
-| `property_records_links` | Official NY/FL county searches | None | **Link-out only** — no free property API exists; returns official county deed/assessment search URLs (NYC ACRIS, Miami-Dade, Broward, …) with guidance. |
-| `business_registry_links` | Official NY DOS / Delaware / FL Sunbiz searches | None | **Link-out only** — registries have no free search API; returns official entity-search URLs with guidance. |
-| `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+| `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
 | `NARA_API_KEY` | `nara_search` | Email <Catalog_API@nara.gov>; see <https://www.archives.gov/research/catalog/help/api-getting-started> |
 | `SMITHSONIAN_API_KEY` | `smithsonian_search` | <https://api.data.gov/signup/> |
 | `EUROPEANA_API_KEY` | `europeana_search` | <https://pro.europeana.eu/page/get-api> |
@@ -86,12 +252,12 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 
 `loc_search`, `chronicling_america_search`, `internet_archive_search`, `hathitrust_search`, `wikipedia_search`, `sec_edgar_search`, `federal_register_search`, `property_records_links`, and `business_registry_links` need no key at all, so the server is useful immediately.
 
-## Install
+## Setup in your MCP client
 
 Requires Node.js 18 or newer (for the built-in `fetch`).
 
 ```bash
-git clone <this-repo-url> public-records-mcp
+git clone https://github.com/hunnerchristian4-rgb/public-records-mcp
 cd public-records-mcp
 npm test        # optional: runs the mocked test suite, fully offline
 ```
@@ -258,6 +424,10 @@ const result = await callTool("loc_search", { query: "Sanborn maps" });
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and new-source proposals are welcome.
+
+## Topics
+
+`mcp` `model-context-protocol` `public-records` `open-data` `library-of-congress` `nara` `courtlistener` `census` `fred` `chronicling-america` `internet-archive` `genealogy` `claude` `ai-tools` `zero-dependency`
 
 ## License
 

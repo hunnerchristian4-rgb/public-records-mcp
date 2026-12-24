@@ -1,21 +1,35 @@
 {
+  "name": "public-records-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for public records: Library of Congress, DPLA, CourtListener, Census Bureau, FRED, National Archives (NARA), Smithsonian Open Access, Europeana, Congress.gov, Chronicling America, Internet Archive, HathiTrust, Wikipedia, FEC (OpenFEC), SEC EDGAR, Federal Register, plus official NY/FL property-record and NY/DE/FL business-registry link-outs. Zero dependencies.",
+  "license": "MIT",
   "author": "Hunter Christian Smith",
+  "homepage": "https://github.com/hunnerchristian4-rgb/public-records-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hunnerchristian4-rgb/public-records-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hunnerchristian4-rgb/public-records-mcp/issues"
+  },
   "bin": {
     "public-records-mcp": "bin/public-records-mcp.js"
   },
-  "description": "MCP server for public records: Library of Congress, DPLA, CourtListener, Census Bureau, FRED, National Archives (NARA), Smithsonian Open Access, Europeana, Congress.gov, Chronicling America, Internet Archive, HathiTrust, Wikipedia, FEC (OpenFEC), SEC EDGAR, Federal Register, plus official NY/FL property-record and NY/DE/FL business-registry link-outs. Zero dependencies.",
-  "engines": {
-    "node": ">=18"
-  },
+  "main": "./src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
   },
+  "type": "module",
   "files": [
     "bin",
     "src",
     "examples",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "demo.svg",
+    "GOOD-FIRST-ISSUES.md",
+    "TOPICS.md"
   ],
   "keywords": [
     "mcp",
@@ -43,15 +57,23 @@
     "sec-edgar",
     "federal-register",
     "property-records",
-    "business-registry"
+    "business-registry",
+    "mcp-server",
+    "claude",
+    "osint",
+    "legal-research",
+    "journalism",
+    "archives",
+    "zero-dependency"
   ],
-  "license": "MIT",
-  "main": "src/index.js",
-  "name": "public-records-mcp",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node bin/public-records-mcp.js",
     "test": "node --test"
   },
-  "type": "module",
-  "version": "0.1.0"
+  "publishConfig": {
+    "access": "public"
+  }
 }
