@@ -8,6 +8,11 @@
 [![GitHub stars](https://img.shields.io/github/stars/hunnerchristian4-rgb/public-records-mcp?style=social)](https://github.com/hunnerchristian4-rgb/public-records-mcp/stargazers)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](GOOD-FIRST-ISSUES.md)
 [![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-compatible-blue.svg)](https://modelcontextprotocol.io)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25614797.svg)](https://doi.org/10.5281/zenodo.25614797)
+[![GHCR](https://img.shields.io/badge/GHCR-public--records--mcp-blue?logo=github)](https://github.com/hunnerchristian4-rgb/public-records-mcp/pkgs/container/public-records-mcp)
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-hunnerchristian4rgb%2Fpublic--records--mcp-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/hunnerchristian4rgb/public-records-mcp)
+[![Hugging Face Space](https://img.shields.io/badge/Hugging%20Face-Space-yellow)](https://huggingface.co/spaces/findsapientia/public-records-mcp)
+[![AlternativeTo](https://img.shields.io/badge/AlternativeTo-public--records--mcp-lightgrey)](https://alternativeto.net/software/public-records-mcp/)
 
 
 **18 public-records tools for Claude or any MCP client — Library of Congress, NARA, CourtListener, Census, FRED and more, with zero dependencies.**
@@ -98,6 +103,21 @@ and the full config in [Setup in your MCP client](#setup-in-your-mcp-client) bel
 > and saves a scored Markdown/PDF/HTML report — no MCP client needed.
 
 Sample prompts: [`examples/prompts.md`](examples/prompts.md) · programmatic client: [`examples/node-client.mjs`](examples/node-client.mjs) · Claude Desktop config: [`examples/claude-desktop-config.json`](examples/claude-desktop-config.json)
+
+## Docker & listings
+
+Run the published container image (stdio MCP server) from GitHub Container Registry:
+
+```sh
+docker pull ghcr.io/hunnerchristian4-rgb/public-records-mcp:latest
+docker run --rm -i ghcr.io/hunnerchristian4-rgb/public-records-mcp:latest
+```
+
+- **GHCR:** <https://github.com/hunnerchristian4-rgb/public-records-mcp/pkgs/container/public-records-mcp>
+- **Docker Hub:** <https://hub.docker.com/r/hunnerchristian4rgb/public-records-mcp> (repository created; GHCR above is the published image)
+- **Hugging Face Space (demo):** <https://huggingface.co/spaces/findsapientia/public-records-mcp>
+- **AlternativeTo:** <https://alternativeto.net/software/public-records-mcp/> (submitted, pending review)
+- **Cite / archive:** DOI [10.5281/zenodo.25614797](https://doi.org/10.5281/zenodo.25614797) (concept DOI [10.5281/zenodo.25614296](https://doi.org/10.5281/zenodo.25614296))
 
 ## Who it's for
 
