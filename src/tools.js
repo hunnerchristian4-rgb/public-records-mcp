@@ -421,6 +421,118 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "wikipedia_search",
+    description:
+      "Search Wikipedia articles (REST API). No API key required. " +
+      "PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search terms, e.g. \"Frederick Douglass\"." },
+        language: { type: "string", default: "en", description: "Wikipedia language code, e.g. \"en\", \"es\", \"de\"." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "fec_search",
+    description:
+      "Search Federal Election Commission (OpenFEC) candidate and committee records. " +
+      "Requires the FEC_API_KEY environment variable (free api.data.gov key; the same " +
+      "key works for Smithsonian/Congress.gov). PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures. " +
+      "FEC contributor data may not be used for commercial purposes or solicitation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Candidate or committee name to search." },
+        resource: { type: "string", enum: ["candidates", "committees"], default: "candidates", description: "Search candidates or committees." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100)." },
+        page: { type: "integer", minimum: 1, default: 1, description: "Result page (1-based)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "sec_edgar_search",
+    description:
+      "Full-text search SEC EDGAR filings since 2001 (efts.sec.gov). No API key " +
+      "required; a descriptive User-Agent is sent per SEC fair-access policy " +
+      "(override with SEC_EDGAR_USER_AGENT, format \"Name contact@example.com\"). " +
+      "PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Full-text search terms; wrap in quotes for an exact phrase." },
+        forms: { type: "string", description: "Optional comma-separated form types, e.g. \"10-K,8-K\"." },
+        start_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Earliest filing date (YYYY-MM-DD)." },
+        end_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Latest filing date (YYYY-MM-DD)." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100; upstream returns up to 100/page)." },
+        offset: { type: "integer", minimum: 0, default: 0, description: "Result offset (upstream \"from\")." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "federal_register_search",
+    description:
+      "Search the Federal Register (rules, proposed rules, notices, presidential " +
+      "documents) via federalregister.gov. No API key required. " +
+      "PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search terms." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100)." },
+        page: { type: "integer", minimum: 1, default: 1, description: "Result page (1-based)." },
+        start_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Earliest publication date (YYYY-MM-DD)." },
+        end_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Latest publication date (YYYY-MM-DD)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "property_records_links",
+    description:
+      "Link-out guidance for official county property records (deeds, tax/assessment) " +
+      "in New York and Florida. HONEST NOTE: there is no free nationwide property " +
+      "API — records live with each county recorder/assessor — so this tool returns " +
+      "official county/state search URLs plus how to use them; it does not fetch " +
+      "records. PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        state: { type: "string", enum: ["NY", "FL"], description: "State whose official property searches to return." },
+        county: { type: "string", description: "Optional county name to narrow the links, e.g. \"Miami-Dade\" or \"Kings\"." },
+        query: { type: "string", description: "Optional name/address to search for once you open a link (echoed in guidance only; never sent anywhere by this tool)." },
+      },
+      required: ["state"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "business_registry_links",
+    description:
+      "Link-out guidance for official business-entity registries: New York Dept. of " +
+      "State and Delaware Division of Corporations (plus Florida Sunbiz). HONEST NOTE: " +
+      "these registries offer no free public search API, so this tool returns the " +
+      "official search URLs plus how to use them; it does not fetch records. " +
+      "PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        state: { type: "string", enum: ["NY", "DE", "FL"], description: "State registry to return links for." },
+        query: { type: "string", description: "Optional entity name to search for once you open a link (echoed in guidance only; never sent anywhere by this tool)." },
+      },
+      required: ["state"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -1029,6 +1141,221 @@ async function hathitrustSearch(args, { fetchImpl }) {
   return { source: "HathiTrust Digital Library", id_type: idType, identifier, total: records.length, records, items };
 }
 
+const PRIVACY_NOTE =
+  "Public figures and public records only. Do not use this to profile private " +
+  "individuals or collect personal data about living people who are not public figures.";
+
+async function wikipediaSearch(args, { fetchImpl }) {
+  const query = requireString(args, "query");
+  const language = (typeof args?.language === "string" && /^[a-z-]{2,12}$/i.test(args.language.trim())
+    ? args.language.trim().toLowerCase() : "en");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const url = new URL(`https://${language}.wikipedia.org/w/rest.php/v1/search/page`);
+  url.searchParams.set("q", query);
+  url.searchParams.set("limit", String(limit));
+  const data = await fetchJson(url.toString(), {
+    fetchImpl,
+    headers: { "User-Agent": "public-records-mcp/0.1.0 (open-source research tool; https://github.com/hunnerchristian4-rgb/public-records-mcp)" },
+    source: "Wikipedia",
+  });
+  const results = asArray(data.pages).slice(0, limit).map((page) => ({
+    id: page.id,
+    title: page.title,
+    description: page.description,
+    excerpt: typeof page.excerpt === "string" ? page.excerpt.replace(/<[^>]+>/g, "") : undefined,
+    url: page.key ? `https://${language}.wikipedia.org/wiki/${encodeURIComponent(page.key.replace(/ /g, "_"))}` : undefined,
+  }));
+  return { source: "Wikipedia", query, language, total: results.length, results, privacy_note: PRIVACY_NOTE };
+}
+
+async function fecSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const resource = optionalEnum(args, "resource", ["candidates", "committees"], "candidates");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+  const apiKey = requireKey(env, "FEC_API_KEY", "https://api.data.gov/signup/");
+  const url = new URL(`https://api.open.fec.gov/v1/${resource}/search/`);
+  url.searchParams.set("q", query);
+  url.searchParams.set("per_page", String(limit));
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("api_key", apiKey);
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "FEC (OpenFEC)" });
+  const results = asArray(data.results).slice(0, limit).map((item) =>
+    resource === "candidates"
+      ? {
+          candidate_id: item.candidate_id,
+          title: item.name,
+          name: item.name,
+          office: item.office_full ?? item.office,
+          state: item.state,
+          party: item.party_full ?? item.party,
+          election_years: asArray(item.election_years),
+          url: item.candidate_id ? `https://www.fec.gov/data/candidate/${item.candidate_id}/` : undefined,
+        }
+      : {
+          committee_id: item.committee_id,
+          title: item.name,
+          name: item.name,
+          committee_type: item.committee_type_full ?? item.committee_type,
+          state: item.state,
+          party: item.party_full ?? item.party,
+          url: item.committee_id ? `https://www.fec.gov/data/committee/${item.committee_id}/` : undefined,
+        });
+  return { source: "Federal Election Commission (OpenFEC)", query, resource, page, total: data.pagination?.count ?? results.length, results, privacy_note: PRIVACY_NOTE };
+}
+
+async function secEdgarSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const offset = optionalInt(args, "offset", { min: 0, max: 10000, fallback: 0 });
+  const url = new URL("https://efts.sec.gov/LATEST/search-index");
+  url.searchParams.set("q", query);
+  if (typeof args?.forms === "string" && args.forms.trim() !== "") url.searchParams.set("forms", args.forms.trim());
+  for (const [field, param] of [["start_date", "startdt"], ["end_date", "enddt"]]) {
+    const value = args?.[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new ToolError(`"${field}" must be a date in YYYY-MM-DD format.`);
+    }
+    url.searchParams.set(param, value);
+  }
+  if (offset) url.searchParams.set("from", String(offset));
+  const userAgent = (typeof env?.SEC_EDGAR_USER_AGENT === "string" && env.SEC_EDGAR_USER_AGENT.trim() !== "")
+    ? env.SEC_EDGAR_USER_AGENT.trim()
+    : "public-records-mcp (open-source research tool) contact via github.com/hunnerchristian4-rgb/public-records-mcp";
+  const data = await fetchJson(url.toString(), {
+    fetchImpl,
+    headers: { "User-Agent": userAgent },
+    source: "SEC EDGAR",
+  });
+  const hits = data.hits ?? {};
+  const results = asArray(hits.hits).slice(0, limit).map((hit) => {
+    const src = hit._source ?? {};
+    const adsh = src.adsh;
+    const cik = firstString(src.ciks)?.replace(/^0+/, "");
+    const filename = typeof hit._id === "string" && hit._id.includes(":") ? hit._id.split(":").slice(1).join(":") : undefined;
+    return {
+      accession_number: adsh,
+      title: firstString(src.display_names) ?? src.entity_name,
+      filer: firstString(src.display_names),
+      ciks: asArray(src.ciks),
+      form: src.form ?? src.root_form,
+      date: src.file_date,
+      period_ending: src.period_ending,
+      url: cik && adsh
+        ? `https://www.sec.gov/Archives/edgar/data/${cik}/${adsh.replace(/-/g, "")}/${filename ?? `${adsh}-index.htm`}`
+        : undefined,
+    };
+  });
+  return { source: "SEC EDGAR full-text search", query, offset, total: hits.total?.value ?? hits.total ?? results.length, results, privacy_note: PRIVACY_NOTE };
+}
+
+async function federalRegisterSearch(args, { fetchImpl }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+  const url = new URL("https://www.federalregister.gov/api/v1/documents.json");
+  url.searchParams.set("conditions[term]", query);
+  url.searchParams.set("per_page", String(limit));
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("order", "relevance");
+  for (const [field, param] of [["start_date", "conditions[publication_date][gte]"], ["end_date", "conditions[publication_date][lte]"]]) {
+    const value = args?.[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new ToolError(`"${field}" must be a date in YYYY-MM-DD format.`);
+    }
+    url.searchParams.set(param, value);
+  }
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Federal Register" });
+  const results = asArray(data.results).slice(0, limit).map((doc) => ({
+    document_number: doc.document_number,
+    title: doc.title,
+    type: doc.type,
+    date: doc.publication_date,
+    agencies: asArray(doc.agencies).map((a) => a.name).filter(Boolean),
+    abstract: typeof doc.abstract === "string" ? doc.abstract.slice(0, 500) : undefined,
+    url: doc.html_url,
+  }));
+  return { source: "Federal Register", query, page, total: data.count ?? results.length, results, privacy_note: PRIVACY_NOTE };
+}
+
+const PROPERTY_LINKS = {
+  NY: [
+    { county: "New York City (Manhattan, Brooklyn, Queens, Bronx)", title: "NYC ACRIS — recorded deeds/mortgages/liens (City Register)", url: "https://a836-acris.nyc.gov/DS/DocumentSearch/Index", how: "Search by party name, address, or borough-block-lot (BBL). Staten Island/Richmond County is NOT in ACRIS — use the Richmond County Clerk." },
+    { county: "New York City", title: "NYC Department of Finance — property tax / assessment lookup", url: "https://propertyinquiry.finance.nyc.gov/", how: "Search by address or BBL for assessed value, tax class, exemptions." },
+    { county: "New York City", title: "NYC Open Data — ACRIS document index datasets", url: "https://opendata.cityofnewyork.us/", how: "Search 'ACRIS' for the free bulk index datasets (same data as ACRIS, API-friendly)." },
+    { county: "Westchester", title: "Westchester County Clerk — land records", url: "https://www.westchesterclerk.com/", how: "Use the land-records / e-search portal; search by name or parcel." },
+    { county: "Nassau", title: "Nassau County Clerk — land records", url: "https://www.nassaucountyny.gov/1511/County-Clerk", how: "Follow links to recorded-document search; search by name or section/block/lot." },
+    { county: "Suffolk", title: "Suffolk County Clerk — land records", url: "https://www.suffolkcountyny.gov/Elected-Officials/County-Clerk", how: "Follow links to the records search; search by name or parcel." },
+    { county: "Erie (Buffalo)", title: "Erie County Clerk — recorded documents", url: "https://www.erie.gov/clerk/", how: "Use the online records search; search by name or parcel." },
+    { county: "Statewide guidance", title: "New York State — county clerks directory (recorded deeds are county-level)", url: "https://www.ny.gov/", how: "NY has no statewide deed index. Identify the county, then use that county clerk's search. For LLC owners, chain to business_registry_links (NY DOS)." },
+  ],
+  FL: [
+    { county: "Miami-Dade", title: "Miami-Dade Property Appraiser — parcel/owner search", url: "https://www.miamidade.gov/Apps/PA/PropertySearch/", how: "Search by owner name, address, or folio number; sales history included." },
+    { county: "Miami-Dade", title: "Miami-Dade Clerk — official records (deeds/liens)", url: "https://onlineservices.miami-dadeclerk.com/officialrecords/", how: "Search recorded documents by party name." },
+    { county: "Broward", title: "Broward County Property Appraiser — parcel search", url: "https://web.bcpa.net/BcpaClient/", how: "Search by owner name, address, or folio." },
+    { county: "Palm Beach", title: "Palm Beach County Property Appraiser (PAPA)", url: "https://pbcpao.gov/", how: "Search by owner name, address, or parcel control number." },
+    { county: "Orange (Orlando)", title: "Orange County Property Appraiser — parcel search", url: "https://ocpaweb.ocpafl.org/parcelsearch", how: "Search by owner name, address, or parcel ID." },
+    { county: "Hillsborough (Tampa)", title: "Hillsborough County Property Appraiser — property search", url: "https://gis.hcpafl.org/propertysearch/", how: "Search by owner name, address, or folio." },
+    { county: "Duval (Jacksonville)", title: "Duval County Property Appraiser", url: "https://paopropertysearch.coj.net/", how: "Search by owner name, address, or parcel (RE) number." },
+    { county: "Statewide guidance", title: "Florida Dept. of Revenue — county property appraisers directory", url: "https://floridarevenue.com/property/Pages/LocalOfficials.aspx", how: "FL has no statewide parcel index; each county property appraiser + clerk of court holds the records. For LLC owners, chain to business_registry_links (Sunbiz)." },
+  ],
+};
+
+function propertyRecordsLinks(args) {
+  const state = optionalEnum(args, "state", ["NY", "FL"], undefined);
+  if (!state) throw new ToolError('"state" is required: "NY" or "FL".');
+  const county = typeof args?.county === "string" ? args.county.trim().toLowerCase() : "";
+  const query = typeof args?.query === "string" ? args.query.trim() : undefined;
+  let links = PROPERTY_LINKS[state];
+  if (county) {
+    const narrowed = links.filter((l) => l.county.toLowerCase().includes(county));
+    if (narrowed.length) links = narrowed;
+  }
+  const results = links.map((l) => ({ title: `${l.title} (${l.county})`, county: l.county, url: l.url, how: l.how }));
+  return {
+    source: `Official ${state} county property-record searches (link-out)`,
+    state,
+    ...(query ? { query, query_note: "Search this name/address manually at the links below; this tool sends it nowhere." } : {}),
+    note: "No free property-records API exists: deeds and assessments are held county by county. These are the official government searches — open one and search there. Public records / public figures only.",
+    total: results.length,
+    results,
+    privacy_note: PRIVACY_NOTE,
+  };
+}
+
+const REGISTRY_LINKS = {
+  NY: [
+    { title: "NY Department of State — Corporation & Business Entity Search", url: "https://apps.dos.ny.gov/publicInquiry/", how: "Search by entity name. Shows DOS ID, entity type, county, filing date, status, and process address. Free, no account." },
+    { title: "NY DOS — business entity guidance / records requests", url: "https://dos.ny.gov/corporations-business-entities", how: "For certified copies or documents not shown online, request records from DOS." },
+  ],
+  DE: [
+    { title: "Delaware Division of Corporations — Entity Search", url: "https://icis.corp.delaware.gov/ecorp/entitysearch/namesearch.aspx", how: "Search by entity name or file number. Shows entity type, status, formation date, registered agent. Officer/director names are generally NOT in the free search (annual-report images require a paid request; LLCs don't file them)." },
+    { title: "Delaware Division of Corporations — home / document requests", url: "https://corp.delaware.gov/", how: "Order certified copies, good-standing certificates, or filed documents here (fees apply)." },
+  ],
+  FL: [
+    { title: "Florida Sunbiz — Division of Corporations entity search", url: "https://search.sunbiz.org/Inquiry/CorporationSearch/ByName", how: "Search by entity name; shows officers/managers, registered agent, annual reports, and document images. Free." },
+  ],
+};
+
+function businessRegistryLinks(args) {
+  const state = optionalEnum(args, "state", ["NY", "DE", "FL"], undefined);
+  if (!state) throw new ToolError('"state" is required: "NY", "DE", or "FL".');
+  const query = typeof args?.query === "string" ? args.query.trim() : undefined;
+  const results = REGISTRY_LINKS[state].map((l) => ({ title: l.title, url: l.url, how: l.how }));
+  return {
+    source: `Official ${state} business-entity registry (link-out)`,
+    state,
+    ...(query ? { query, query_note: "Search this entity name manually at the links below; this tool sends it nowhere." } : {}),
+    note: "State business registries offer no free public search API, so this tool returns the official search pages rather than fetching records. Public records / public figures only.",
+    total: results.length,
+    results,
+    privacy_note: PRIVACY_NOTE,
+  };
+}
+
+
 const HANDLERS = {
   loc_search: locSearch,
   dpla_search: dplaSearch,
@@ -1042,6 +1369,12 @@ const HANDLERS = {
   chronicling_america_search: chroniclingAmericaSearch,
   internet_archive_search: internetArchiveSearch,
   hathitrust_search: hathitrustSearch,
+  wikipedia_search: wikipediaSearch,
+  fec_search: fecSearch,
+  sec_edgar_search: secEdgarSearch,
+  federal_register_search: federalRegisterSearch,
+  property_records_links: propertyRecordsLinks,
+  business_registry_links: businessRegistryLinks,
 };
 
 export const TOOL_NAMES = Object.keys(HANDLERS);

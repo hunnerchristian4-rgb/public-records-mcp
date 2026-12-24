@@ -23,9 +23,9 @@ test("initialize negotiates protocol version and advertises tools", async () => 
   assert.equal(res.result.serverInfo.name, "public-records-mcp");
 });
 
-test("tools/list returns all twelve tools", async () => {
+test("tools/list returns all eighteen tools", async () => {
   const res = await handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-  assert.equal(res.result.tools.length, 12);
+  assert.equal(res.result.tools.length, 18);
 });
 
 test("ping returns an empty result", async () => {
@@ -103,5 +103,5 @@ test("stdio transport speaks newline-delimited JSON-RPC end to end", async () =>
   assert.equal(lines.length, 3, "initialize + parse error + tools/list; notification is silent");
   assert.equal(lines[0].result.serverInfo.name, "public-records-mcp");
   assert.equal(lines[1].error.code, -32700);
-  assert.equal(lines[2].result.tools.length, 12);
+  assert.equal(lines[2].result.tools.length, 18);
 });

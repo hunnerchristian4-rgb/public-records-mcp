@@ -17,10 +17,10 @@ function mockFetch(body, { ok = true, status = 200 } = {}) {
   return { fetchImpl, calls };
 }
 
-test("advertises exactly twelve tools with JSON schemas", () => {
+test("advertises exactly eighteen tools with JSON schemas", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((t) => t.name),
-    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search", "smithsonian_search", "europeana_search", "congress_search", "chronicling_america_search", "internet_archive_search", "hathitrust_search"],
+    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search", "smithsonian_search", "europeana_search", "congress_search", "chronicling_america_search", "internet_archive_search", "hathitrust_search", "wikipedia_search", "fec_search", "sec_edgar_search", "federal_register_search", "property_records_links", "business_registry_links"],
   );
   for (const tool of TOOL_DEFINITIONS) {
     assert.equal(tool.inputSchema.type, "object");
@@ -467,4 +467,69 @@ test("hathitrust_search looks up by identifier without a key", async () => {
   assert.equal(out.records[0].title, "Example Title");
   assert.equal(out.items[0].rights, "pd");
   await assert.rejects(callTool("hathitrust_search", { identifier: "x" }, { fetchImpl, env: {} }), /id_type/);
+});
+
+test("wikipedia_search queries REST search without a key", async () => {
+  const { fetchImpl, calls } = mockFetch({ pages: [{ id: 1, key: "Frederick_Douglass", title: "Frederick Douglass", description: "American abolitionist", excerpt: "<span>Frederick</span> Douglass" }] });
+  const out = await callTool("wikipedia_search", { query: "Frederick Douglass", limit: 5 }, { fetchImpl, env: {} });
+  const url = new URL(calls[0].url);
+  assert.equal(url.hostname, "en.wikipedia.org");
+  assert.equal(url.pathname, "/w/rest.php/v1/search/page");
+  assert.equal(out.results[0].url, "https://en.wikipedia.org/wiki/Frederick_Douglass");
+  assert.equal(out.results[0].excerpt, "Frederick Douglass");
+  assert.match(out.privacy_note, /Public figures/);
+});
+
+test("fec_search requires FEC_API_KEY and normalizes candidates", async () => {
+  const noKey = mockFetch({});
+  await assert.rejects(callTool("fec_search", { query: "Smith" }, { fetchImpl: noKey.fetchImpl, env: {} }), /FEC_API_KEY/);
+  assert.equal(noKey.calls.length, 0);
+  const { fetchImpl, calls } = mockFetch({ pagination: { count: 7 }, results: [{ candidate_id: "H0XX00000", name: "SMITH, JANE", office_full: "House", state: "NY", party_full: "Democratic Party", election_years: [2026] }] });
+  const out = await callTool("fec_search", { query: "Jane Smith" }, { fetchImpl, env: { FEC_API_KEY: "test-key" } });
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://api.open.fec.gov/v1/candidates/search/");
+  assert.equal(out.total, 7);
+  assert.equal(out.results[0].url, "https://www.fec.gov/data/candidate/H0XX00000/");
+});
+
+test("sec_edgar_search sends declared User-Agent and builds filing URLs", async () => {
+  const { fetchImpl, calls } = mockFetch({ hits: { total: { value: 3 }, hits: [{ _id: "0000320193-26-000001:aapl-10k.htm", _source: { adsh: "0000320193-26-000001", ciks: ["0000320193"], display_names: ["Apple Inc. (AAPL)"], form: "10-K", file_date: "2026-11-01" } }] } });
+  const out = await callTool("sec_edgar_search", { query: '"climate risk"', forms: "10-K" }, { fetchImpl, env: { SEC_EDGAR_USER_AGENT: "Example Research admin@example.com" } });
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://efts.sec.gov/LATEST/search-index");
+  assert.equal(url.searchParams.get("forms"), "10-K");
+  assert.equal(calls[0].options.headers["User-Agent"], "Example Research admin@example.com");
+  assert.equal(out.total, 3);
+  assert.equal(out.results[0].url, "https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/aapl-10k.htm");
+});
+
+test("federal_register_search queries documents.json without a key", async () => {
+  const { fetchImpl, calls } = mockFetch({ count: 12, results: [{ document_number: "2026-00001", title: "Example Rule", type: "Rule", publication_date: "2026-12-01", agencies: [{ name: "Example Agency" }], html_url: "https://www.federalregister.gov/documents/2026-00001" }] });
+  const out = await callTool("federal_register_search", { query: "example", start_date: "2026-01-01" }, { fetchImpl, env: {} });
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://www.federalregister.gov/api/v1/documents.json");
+  assert.equal(url.searchParams.get("conditions[term]"), "example");
+  assert.equal(out.total, 12);
+  assert.deepEqual(out.results[0].agencies, ["Example Agency"]);
+});
+
+test("property_records_links returns official NY/FL links, no network", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  const ny = await callTool("property_records_links", { state: "NY" }, { fetchImpl, env: {} });
+  assert.ok(ny.results.some((r) => r.url.includes("a836-acris.nyc.gov")));
+  assert.match(ny.note, /No free property-records API/);
+  const fl = await callTool("property_records_links", { state: "FL", county: "Miami-Dade" }, { fetchImpl, env: {} });
+  assert.ok(fl.results.length >= 1 && fl.results.every((r) => /miami/i.test(r.county)));
+  assert.equal(calls.length, 0);
+  await assert.rejects(callTool("property_records_links", { state: "TX" }, { fetchImpl, env: {} }), /state/);
+});
+
+test("business_registry_links returns official NY/DE links, no network", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  const de = await callTool("business_registry_links", { state: "DE", query: "Example LLC" }, { fetchImpl, env: {} });
+  assert.ok(de.results.some((r) => r.url.includes("icis.corp.delaware.gov")));
+  assert.match(de.note, /no free public search API/);
+  const ny = await callTool("business_registry_links", { state: "NY" }, { fetchImpl, env: {} });
+  assert.ok(ny.results.some((r) => r.url.includes("apps.dos.ny.gov")));
+  assert.equal(calls.length, 0);
 });

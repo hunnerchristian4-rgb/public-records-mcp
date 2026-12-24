@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
 An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
-Claude — or any MCP client — read-only access to twelve major public-records and
+Claude — or any MCP client — read-only access to eighteen major public-records and
 open-data sources:
 
 - **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
@@ -22,6 +22,12 @@ open-data sources:
 - **Chronicling America** — full-text historic U.S. newspaper pages (1770s–1963)
 - **Internet Archive** — texts, audio, movies, images, software, web captures
 - **HathiTrust** — digitized research-library volumes (identifier lookup)
+- **Wikipedia** — encyclopedia article search (REST API)
+- **FEC (OpenFEC)** — federal candidate/committee campaign-finance records
+- **SEC EDGAR** — full-text search of company filings since 2001
+- **Federal Register** — rules, proposed rules, notices, presidential documents
+- **County property records (NY/FL)** — link-out to official county deed/assessment searches
+- **Business registries (NY/DE/FL)** — link-out to official entity searches
 
 Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
 implemented directly in [`src/server.js`](src/server.js), so there is nothing to
@@ -42,6 +48,12 @@ install beyond Node.js 18+ — no SDK, no build step.
 | `chronicling_america_search` | [Chronicling America](https://www.loc.gov/collections/chronicling-america/) | None | Full-text search historic newspaper pages; optional `start_date`/`end_date`. |
 | `internet_archive_search` | [Internet Archive](https://archive.org/advancedsearch.php) | None | Search IA catalog; Lucene syntax, optional `mediatype`/`sort`. |
 | `hathitrust_search` | [HathiTrust Bibliographic API](https://www.hathitrust.org/member-libraries/resources-for-librarians/data-resources/bibliographic-api/) | None | Look up records/volumes by ISBN/OCLC/LCCN/ISSN/htid/record number (no upstream keyword search). |
+| `wikipedia_search` | [Wikipedia REST API](https://en.wikipedia.org/w/rest.php/v1/) | None | Search Wikipedia articles (optional `language`). |
+| `fec_search` | [OpenFEC](https://api.open.fec.gov/developers/) | `FEC_API_KEY` (required, free api.data.gov key) | Search federal candidates or committees by name. |
+| `sec_edgar_search` | [SEC EDGAR full-text](https://www.sec.gov/edgar/search/) | None (declared User-Agent; override via `SEC_EDGAR_USER_AGENT`) | Full-text search filings since 2001; optional `forms`, date range. |
+| `federal_register_search` | [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1) | None | Search rules/notices/presidential documents; optional date range. |
+| `property_records_links` | Official NY/FL county searches | None | **Link-out only** — no free property API exists; returns official county deed/assessment search URLs (NYC ACRIS, Miami-Dade, Broward, …) with guidance. |
+| `business_registry_links` | Official NY DOS / Delaware / FL Sunbiz searches | None | **Link-out only** — registries have no free search API; returns official entity-search URLs with guidance. |
 | `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
 
 All tools are read-only, validate their arguments, time out after 15 seconds, and
@@ -58,13 +70,21 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 | `DPLA_API_KEY` | `dpla_search` | <https://pro.dp.la/developers/api-key> |
 | `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
 | `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
-| `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+| `FRED_API_KEY` | `wikipedia_search` | [Wikipedia REST API](https://en.wikipedia.org/w/rest.php/v1/) | None | Search Wikipedia articles (optional `language`). |
+| `fec_search` | [OpenFEC](https://api.open.fec.gov/developers/) | `FEC_API_KEY` (required, free api.data.gov key) | Search federal candidates or committees by name. |
+| `sec_edgar_search` | [SEC EDGAR full-text](https://www.sec.gov/edgar/search/) | None (declared User-Agent; override via `SEC_EDGAR_USER_AGENT`) | Full-text search filings since 2001; optional `forms`, date range. |
+| `federal_register_search` | [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1) | None | Search rules/notices/presidential documents; optional date range. |
+| `property_records_links` | Official NY/FL county searches | None | **Link-out only** — no free property API exists; returns official county deed/assessment search URLs (NYC ACRIS, Miami-Dade, Broward, …) with guidance. |
+| `business_registry_links` | Official NY DOS / Delaware / FL Sunbiz searches | None | **Link-out only** — registries have no free search API; returns official entity-search URLs with guidance. |
+| `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
 | `NARA_API_KEY` | `nara_search` | Email <Catalog_API@nara.gov>; see <https://www.archives.gov/research/catalog/help/api-getting-started> |
 | `SMITHSONIAN_API_KEY` | `smithsonian_search` | <https://api.data.gov/signup/> |
 | `EUROPEANA_API_KEY` | `europeana_search` | <https://pro.europeana.eu/page/get-api> |
 | `CONGRESS_API_KEY` | `congress_search` | <https://api.congress.gov/sign-up/> |
+| `FEC_API_KEY` | `fec_search` | <https://api.data.gov/signup/> (same key as Smithsonian/Congress.gov) |
+| `SEC_EDGAR_USER_AGENT` | `sec_edgar_search` (optional) | Not a key — declare `Name contact@example.com` per SEC fair-access policy |
 
-`loc_search`, `chronicling_america_search`, `internet_archive_search`, and `hathitrust_search` need no key at all, so the server is useful immediately.
+`loc_search`, `chronicling_america_search`, `internet_archive_search`, `hathitrust_search`, `wikipedia_search`, `sec_edgar_search`, `federal_register_search`, `property_records_links`, and `business_registry_links` need no key at all, so the server is useful immediately.
 
 ## Install
 
@@ -97,7 +117,8 @@ Add this to your `claude_desktop_config.json`
         "NARA_API_KEY": "your-nara-key",
         "SMITHSONIAN_API_KEY": "your-smithsonian-key",
         "EUROPEANA_API_KEY": "your-europeana-key",
-        "CONGRESS_API_KEY": "your-congress-key"
+        "CONGRESS_API_KEY": "your-congress-key",
+        "FEC_API_KEY": "your-api-data-gov-key"
       }
     }
   }
@@ -178,6 +199,24 @@ client that spawns the server and calls `tools/list` / `tools/call` over stdio.
 
 // fred_series
 { "series_id": "UNRATE", "observation_start": "2020-01-01", "sort_order": "asc" }
+
+// wikipedia_search
+{ "query": "Frederick Douglass", "language": "en", "limit": 10 }
+
+// fec_search  (resource: "candidates" | "committees")
+{ "query": "Jane Smith", "resource": "candidates", "limit": 10 }
+
+// sec_edgar_search
+{ "query": "\"climate risk\"", "forms": "10-K", "start_date": "2024-01-01" }
+
+// federal_register_search
+{ "query": "PFAS drinking water", "limit": 10 }
+
+// property_records_links  (link-out guidance; no API exists)
+{ "state": "FL", "county": "Miami-Dade" }
+
+// business_registry_links  (link-out guidance; no API exists)
+{ "state": "DE", "query": "Example LLC" }
 ```
 
 ## Development
@@ -214,7 +253,7 @@ const result = await callTool("loc_search", { query: "Sanborn maps" });
   theirs. Please be a good citizen of these free public APIs.
 - This project is not affiliated with the Library of Congress, DPLA, Free Law
   Project, the Census Bureau, the Federal Reserve, the National Archives, the
-  Smithsonian Institution, Europeana, Congress.gov, the Internet Archive, or HathiTrust.
+  Smithsonian Institution, Europeana, Congress.gov, the Internet Archive, HathiTrust, Wikimedia, the FEC, the SEC, or the Federal Register.
 
 ## Contributing
 
