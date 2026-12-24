@@ -16,6 +16,9 @@ export class ToolError extends Error {
 
 const USER_AGENT = "public-records-mcp/0.1.0 (+https://github.com/)";
 const DEFAULT_TIMEOUT_MS = 15_000;
+// loc.gov is slow (frequently >15s for search JSON), so LOC-backed tools
+// get a longer timeout and one retry on timeout/network/5xx.
+const LOC_TIMEOUT_MS = 45_000;
 
 /* ------------------------------------------------------------------ */
 /* Tool schemas (advertised via tools/list)                            */
@@ -603,24 +606,29 @@ export function redactUrl(url) {
   }
 }
 
-async function fetchJson(url, { fetchImpl, headers = {}, source }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+async function fetchJson(url, { fetchImpl, headers = {}, source, timeoutMs = DEFAULT_TIMEOUT_MS, retries = 0 }) {
   let response;
-  try {
-    response = await fetchImpl(url, {
-      method: "GET",
-      headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
-      signal: controller.signal,
-    });
-  } catch (error) {
-    const reason =
-      error?.name === "AbortError"
-        ? `request timed out after ${DEFAULT_TIMEOUT_MS / 1000}s`
-        : error?.message || "network error";
-    throw new ToolError(`${source} request failed (${reason}): ${redactUrl(url)}`);
-  } finally {
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      response = await fetchImpl(url, {
+        method: "GET",
+        headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      clearTimeout(timer);
+      if (attempt < retries) continue; // timeout / network: retry once
+      const reason =
+        error?.name === "AbortError"
+          ? `request timed out after ${timeoutMs / 1000}s`
+          : error?.message || "network error";
+      throw new ToolError(`${source} request failed (${reason}): ${redactUrl(url)}`);
+    }
     clearTimeout(timer);
+    if (!response.ok && response.status >= 500 && attempt < retries) continue;
+    break;
   }
 
   if (!response.ok) {
@@ -665,8 +673,9 @@ async function locSearch(args, { fetchImpl }) {
   url.searchParams.set("fo", "json");
   url.searchParams.set("c", String(limit));
   url.searchParams.set("sp", String(page));
+  url.searchParams.set("at", "results,pagination"); // slim payload: faster loc.gov response
 
-  const data = await fetchJson(url.toString(), { fetchImpl, source: "Library of Congress" });
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Library of Congress", timeoutMs: LOC_TIMEOUT_MS, retries: 1 });
   const results = asArray(data.results).map((item) => ({
     id: item.id,
     title: item.title,
@@ -1069,7 +1078,7 @@ async function chroniclingAmericaSearch(args, { fetchImpl }) {
     }
     url.searchParams.set(field, value);
   }
-  const data = await fetchJson(url.toString(), { fetchImpl, source: "Chronicling America" });
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Chronicling America", timeoutMs: LOC_TIMEOUT_MS, retries: 1 });
   const results = asArray(data.results).slice(0, limit).map((item) => ({
     id: item.id,
     title: item.title,

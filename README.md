@@ -56,7 +56,7 @@ install beyond Node.js 18+ — no SDK, no build step.
 | `business_registry_links` | Official NY DOS / Delaware / FL Sunbiz searches | None | **Link-out only** — registries have no free search API; returns official entity-search URLs with guidance. |
 | `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
 
-All tools are read-only, validate their arguments, time out after 15 seconds, and
+All tools are read-only, validate their arguments, time out after 15 seconds (45 seconds with one retry for the slower loc.gov-backed Library of Congress and Chronicling America tools), and
 return normalized JSON. If a required key is missing, the tool returns a clear
 error naming the environment variable and where to get a free key — it never
 crashes the server, and keys are redacted from any error message.

@@ -533,3 +533,27 @@ test("business_registry_links returns official NY/DE links, no network", async (
   assert.ok(ny.results.some((r) => r.url.includes("apps.dos.ny.gov")));
   assert.equal(calls.length, 0);
 });
+
+test("loc_search retries once after a timeout/network failure (slow loc.gov)", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    if (calls === 1) { const e = new Error("aborted"); e.name = "AbortError"; throw e; }
+    return { ok: true, status: 200, json: async () => ({ pagination: { of: 1 }, results: [{ title: "Albany Smith", url: "https://www.loc.gov/item/1/" }] }), text: async () => "" };
+  };
+  const out = await callTool("loc_search", { query: "Albany Smith" }, { fetchImpl, env: {} });
+  assert.equal(calls, 2);
+  assert.equal(out.results[0].title, "Albany Smith");
+});
+
+test("chronicling_america_search retries once on HTTP 5xx, then succeeds", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    if (calls === 1) return { ok: false, status: 503, json: async () => ({}), text: async () => "busy" };
+    return { ok: true, status: 200, json: async () => ({ pagination: { of: 0 }, results: [] }), text: async () => "" };
+  };
+  const out = await callTool("chronicling_america_search", { query: "Albany Smith" }, { fetchImpl, env: {} });
+  assert.equal(calls, 2);
+  assert.equal(out.total, 0);
+});
