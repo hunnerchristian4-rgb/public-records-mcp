@@ -251,6 +251,121 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "smithsonian_search",
+    description:
+      "Search Smithsonian Open Access — millions of CC0 records and media from all " +
+      "Smithsonian museums and research units. Supports fielded queries, e.g. " +
+      "\"online_media_type:Images AND unit_code:SAAM\". " +
+      "Requires the SMITHSONIAN_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search terms, e.g. \"Frederick Douglass portrait\".",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+        start: {
+          type: "integer",
+          minimum: 0,
+          default: 0,
+          description: "Result offset to start from (0-based).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "europeana_search",
+    description:
+      "Search Europeana — tens of millions of digitized cultural-heritage records " +
+      "from European libraries, museums, and archives. Supports Lucene syntax and " +
+      "fielded queries (who:, what:, when:, where:, title:). " +
+      "Requires the EUROPEANA_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search terms, e.g. \"Vermeer\" or \"who:\\\"Rembrandt\\\"\".",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+        start: {
+          type: "integer",
+          minimum: 1,
+          default: 1,
+          description: "First result to return (1-based; start + limit must be <= 1000).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "congress_search",
+    description:
+      "Browse U.S. Congress data from Congress.gov: bills/resolutions or members, " +
+      "optionally narrowed by Congress number and bill type. The upstream API has " +
+      "no keyword search, so an optional query filters titles/names within the " +
+      "fetched page only. Requires the CONGRESS_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resource: {
+          type: "string",
+          enum: ["bills", "members"],
+          default: "bills",
+          description: "What to list: bills (incl. resolutions) or members of Congress.",
+        },
+        query: {
+          type: "string",
+          description:
+            "Optional case-insensitive filter on bill title or member name, " +
+            "applied to the fetched page only (upstream has no keyword search).",
+        },
+        congress: {
+          type: "integer",
+          minimum: 1,
+          maximum: 999,
+          description: "Congress number, e.g. 119 for the 119th Congress.",
+        },
+        bill_type: {
+          type: "string",
+          enum: ["hr", "s", "hjres", "sjres", "hconres", "sconres", "hres", "sres"],
+          description: "Bill type filter (bills only; requires congress).",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 250,
+          default: 20,
+          description: "Maximum number of results to return (1-250).",
+        },
+        offset: {
+          type: "integer",
+          minimum: 0,
+          default: 0,
+          description: "Result offset to start from (0-based).",
+        },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -312,7 +427,7 @@ function firstString(value) {
 export function redactUrl(url) {
   try {
     const parsed = new URL(url);
-    for (const param of ["api_key", "key", "token"]) {
+    for (const param of ["api_key", "key", "token", "wskey"]) {
       if (parsed.searchParams.has(param)) parsed.searchParams.set(param, "REDACTED");
     }
     return parsed.toString();
@@ -618,6 +733,157 @@ async function naraSearch(args, { fetchImpl, env }) {
   };
 }
 
+async function smithsonianSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const start = optionalInt(args, "start", { min: 0, max: 100000, fallback: 0 });
+  const apiKey = requireKey(env, "SMITHSONIAN_API_KEY", "https://api.data.gov/signup/");
+
+  const url = new URL("https://api.si.edu/openaccess/api/v1.0/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("rows", String(limit));
+  url.searchParams.set("start", String(start));
+  url.searchParams.set("api_key", apiKey);
+
+  const data = await fetchJson(url.toString(), {
+    fetchImpl,
+    source: "Smithsonian Open Access",
+  });
+  const response = data.response ?? {};
+  const results = asArray(response.rows).slice(0, limit).map((row) => {
+    const descriptive = row.content?.descriptiveNonRepeating ?? {};
+    const media = asArray(descriptive.online_media?.media)[0];
+    return {
+      id: row.id ?? descriptive.record_ID,
+      title: row.title ?? descriptive.title?.content,
+      unit_code: row.unitCode ?? descriptive.unit_code,
+      date: firstString(row.content?.indexedStructured?.date),
+      url: descriptive.record_link ?? descriptive.guid,
+      thumbnail: media?.thumbnail,
+      media_url: media?.content,
+    };
+  });
+
+  return {
+    source: "Smithsonian Open Access",
+    query,
+    start,
+    total: response.rowCount ?? results.length,
+    results,
+  };
+}
+
+async function europeanaSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const start = optionalInt(args, "start", { min: 1, max: 1000, fallback: 1 });
+  const apiKey = requireKey(
+    env,
+    "EUROPEANA_API_KEY",
+    "https://pro.europeana.eu/page/get-api",
+  );
+
+  const url = new URL("https://api.europeana.eu/record/v2/search.json");
+  url.searchParams.set("query", query);
+  url.searchParams.set("rows", String(limit));
+  url.searchParams.set("start", String(start));
+  url.searchParams.set("wskey", apiKey);
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Europeana" });
+  const results = asArray(data.items).slice(0, limit).map((item) => ({
+    id: item.id,
+    title: firstString(item.title),
+    creator: asArray(item.dcCreator),
+    year: asArray(item.year),
+    data_provider: asArray(item.dataProvider),
+    country: asArray(item.country),
+    rights: asArray(item.rights),
+    url: item.guid,
+    thumbnail: firstString(item.edmPreview),
+  }));
+
+  return {
+    source: "Europeana",
+    query,
+    start,
+    total: data.totalResults ?? results.length,
+    results,
+  };
+}
+
+async function congressSearch(args, { fetchImpl, env }) {
+  const resource = optionalEnum(args, "resource", ["bills", "members"], "bills");
+  const congress = optionalInt(args, "congress", { min: 1, max: 999, fallback: undefined });
+  const billType = optionalEnum(
+    args,
+    "bill_type",
+    ["hr", "s", "hjres", "sjres", "hconres", "sconres", "hres", "sres"],
+    undefined,
+  );
+  const limit = optionalInt(args, "limit", { min: 1, max: 250, fallback: 20 });
+  const offset = optionalInt(args, "offset", { min: 0, max: 10000000, fallback: 0 });
+  const query =
+    typeof args?.query === "string" && args.query.trim() !== ""
+      ? args.query.trim()
+      : undefined;
+  if (billType && resource !== "bills") {
+    throw new ToolError('"bill_type" only applies when "resource" is "bills".');
+  }
+  if (billType && congress === undefined) {
+    throw new ToolError('"bill_type" requires "congress" (upstream path is /bill/{congress}/{billType}).');
+  }
+  const apiKey = requireKey(env, "CONGRESS_API_KEY", "https://api.congress.gov/sign-up/");
+
+  const path =
+    resource === "bills"
+      ? `/v3/bill${congress ? `/${congress}` : ""}${billType ? `/${billType}` : ""}`
+      : `/v3/member${congress ? `/congress/${congress}` : ""}`;
+  const url = new URL(`https://api.congress.gov${path}`);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("offset", String(offset));
+  url.searchParams.set("api_key", apiKey);
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Congress.gov" });
+  let results =
+    resource === "bills"
+      ? asArray(data.bills).map((bill) => ({
+          congress: bill.congress,
+          type: bill.type,
+          number: bill.number,
+          title: bill.title,
+          latest_action: bill.latestAction?.text,
+          latest_action_date: bill.latestAction?.actionDate,
+          update_date: bill.updateDate,
+          url: bill.url,
+        }))
+      : asArray(data.members).map((member) => ({
+          bioguide_id: member.bioguideId,
+          name: member.name,
+          party: member.partyName,
+          state: member.state,
+          district: member.district,
+          update_date: member.updateDate,
+          url: member.url,
+        }));
+  if (query) {
+    const needle = query.toLowerCase();
+    results = results.filter((r) =>
+      String(resource === "bills" ? r.title : r.name).toLowerCase().includes(needle),
+    );
+  }
+
+  return {
+    source: "Congress.gov",
+    resource,
+    ...(query ? { query, query_scope: "fetched page only (no upstream keyword search)" } : {}),
+    congress,
+    offset,
+    total: data.pagination?.count ?? results.length,
+    results,
+  };
+}
+
 const HANDLERS = {
   loc_search: locSearch,
   dpla_search: dplaSearch,
@@ -625,6 +891,9 @@ const HANDLERS = {
   census_data: censusData,
   fred_series: fredSeries,
   nara_search: naraSearch,
+  smithsonian_search: smithsonianSearch,
+  europeana_search: europeanaSearch,
+  congress_search: congressSearch,
 };
 
 export const TOOL_NAMES = Object.keys(HANDLERS);

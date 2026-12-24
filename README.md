@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
 An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
-Claude — or any MCP client — read-only access to six major U.S. public-records and
+Claude — or any MCP client — read-only access to nine major public-records and
 open-data sources:
 
 - **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
@@ -16,6 +16,9 @@ open-data sources:
 - **U.S. Census Bureau** — ACS, decennial census, and other datasets
 - **FRED** (Federal Reserve Economic Data) — economic time series
 - **National Archives Catalog (NARA)** — federal records descriptions, incl. Freedmen's Bureau
+- **Smithsonian Open Access** — CC0 records and media from all Smithsonian museums
+- **Europeana** — digitized cultural heritage from European libraries, museums, archives
+- **Congress.gov** — bills, resolutions, and members of the U.S. Congress
 
 Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
 implemented directly in [`src/server.js`](src/server.js), so there is nothing to
@@ -30,6 +33,9 @@ install beyond Node.js 18+ — no SDK, no build step.
 | `courtlistener_search` | [CourtListener](https://www.courtlistener.com/help/api/rest/) | `COURTLISTENER_TOKEN` (optional, higher rate limits) | Search opinions (`o`), RECAP documents (`r`), dockets (`d`), or people/judges (`p`). Supports CourtListener query syntax. |
 | `census_data` | [Census Bureau](https://www.census.gov/data/developers/guidance/api-user-guide.html) | `CENSUS_API_KEY` (optional, higher rate limits) | Fetch variables for a geography from a dataset/year (defaults to ACS 5-year). Returns records keyed by variable code. |
 | `nara_search` | [NARA Catalog](https://catalog.archives.gov/api/v2/api-docs/) | `NARA_API_KEY` (required) | Search federal records descriptions (boolean/wildcard/phrase queries). Returns NAID, title, level, record group, and catalog URL. |
+| `smithsonian_search` | [Smithsonian Open Access](https://www.si.edu/openaccess/devtools) | `SMITHSONIAN_API_KEY` (required) | Search CC0 Smithsonian records/media; supports fielded queries (e.g. `online_media_type:Images AND unit_code:SAAM`). |
+| `europeana_search` | [Europeana](https://pro.europeana.eu/page/search) | `EUROPEANA_API_KEY` (required) | Search European cultural-heritage records; Lucene/fielded query syntax. |
+| `congress_search` | [Congress.gov API](https://api.congress.gov/) | `CONGRESS_API_KEY` (required) | List bills/resolutions or members, narrowed by Congress number and bill type. No upstream keyword search; optional `query` filters the fetched page. |
 | `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
 
 All tools are read-only, validate their arguments, time out after 15 seconds, and
@@ -46,8 +52,14 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 | `DPLA_API_KEY` | `dpla_search` | <https://pro.dp.la/developers/api-key> |
 | `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
 | `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
-| `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+| `FRED_API_KEY` | `smithsonian_search` | [Smithsonian Open Access](https://www.si.edu/openaccess/devtools) | `SMITHSONIAN_API_KEY` (required) | Search CC0 Smithsonian records/media; supports fielded queries (e.g. `online_media_type:Images AND unit_code:SAAM`). |
+| `europeana_search` | [Europeana](https://pro.europeana.eu/page/search) | `EUROPEANA_API_KEY` (required) | Search European cultural-heritage records; Lucene/fielded query syntax. |
+| `congress_search` | [Congress.gov API](https://api.congress.gov/) | `CONGRESS_API_KEY` (required) | List bills/resolutions or members, narrowed by Congress number and bill type. No upstream keyword search; optional `query` filters the fetched page. |
+| `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
 | `NARA_API_KEY` | `nara_search` | Email <Catalog_API@nara.gov>; see <https://www.archives.gov/research/catalog/help/api-getting-started> |
+| `SMITHSONIAN_API_KEY` | `smithsonian_search` | <https://api.data.gov/signup/> |
+| `EUROPEANA_API_KEY` | `europeana_search` | <https://pro.europeana.eu/page/get-api> |
+| `CONGRESS_API_KEY` | `congress_search` | <https://api.congress.gov/sign-up/> |
 
 `loc_search` needs no key at all, so the server is useful immediately.
 
@@ -79,7 +91,10 @@ Add this to your `claude_desktop_config.json`
         "COURTLISTENER_TOKEN": "your-courtlistener-token",
         "CENSUS_API_KEY": "your-census-key",
         "FRED_API_KEY": "your-fred-key",
-        "NARA_API_KEY": "your-nara-key"
+        "NARA_API_KEY": "your-nara-key",
+        "SMITHSONIAN_API_KEY": "your-smithsonian-key",
+        "EUROPEANA_API_KEY": "your-europeana-key",
+        "CONGRESS_API_KEY": "your-congress-key"
       }
     }
   }
@@ -108,6 +123,9 @@ Once connected, just ask in natural language — the model picks the tool:
 - “Search CourtListener for recent Third Circuit opinions mentioning qualified immunity.”
 - “What's the total population of every Pennsylvania county in the 2023 ACS 5-year data?”
 - “Search the National Archives Catalog for Freedmen's Bureau labor contracts in Chester County.”
+- “Search Smithsonian Open Access for CC0 portraits of Frederick Douglass.”
+- “Find Europeana records of Vermeer paintings held by the Rijksmuseum.”
+- “List the latest House bills in the 119th Congress.”
 - “Pull monthly UNRATE from FRED since 2020 and chart the trend.”
 
 See [`examples/prompts.md`](examples/prompts.md) for more, and
@@ -133,6 +151,15 @@ client that spawns the server and calls `tools/list` / `tools/call` over stdio.
 
 // nara_search
 { "query": "Freedmen's Bureau labor contract", "limit": 10 }
+
+// smithsonian_search
+{ "query": "Frederick Douglass AND online_media_type:Images", "limit": 10 }
+
+// europeana_search
+{ "query": "Vermeer", "limit": 10, "start": 1 }
+
+// congress_search  (resource: "bills" | "members")
+{ "resource": "bills", "congress": 119, "bill_type": "hr", "limit": 20 }
 
 // fred_series
 { "series_id": "UNRATE", "observation_start": "2020-01-01", "sort_order": "asc" }
@@ -171,7 +198,8 @@ const result = await callTool("loc_search", { query: "Sanborn maps" });
 - Upstream rate limits apply; the optional CourtListener and Census keys raise
   theirs. Please be a good citizen of these free public APIs.
 - This project is not affiliated with the Library of Congress, DPLA, Free Law
-  Project, the Census Bureau, the Federal Reserve, or the National Archives.
+  Project, the Census Bureau, the Federal Reserve, the National Archives, the
+  Smithsonian Institution, Europeana, or Congress.gov.
 
 ## Contributing
 

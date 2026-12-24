@@ -3,7 +3,7 @@
   "bin": {
     "public-records-mcp": "bin/public-records-mcp.js"
   },
-  "description": "MCP server for U.S. public records: Library of Congress, DPLA, CourtListener, Census Bureau, FRED, and National Archives (NARA). Zero dependencies.",
+  "description": "MCP server for public records: Library of Congress, DPLA, CourtListener, Census Bureau, FRED, National Archives (NARA), Smithsonian Open Access, Europeana, and Congress.gov. Zero dependencies.",
   "engines": {
     "node": ">=18"
   },
@@ -28,7 +28,10 @@
     "fred",
     "open-data",
     "nara",
-    "national-archives"
+    "national-archives",
+    "smithsonian",
+    "europeana",
+    "congress"
   ],
   "license": "MIT",
   "main": "src/index.js",

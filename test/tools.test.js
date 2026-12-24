@@ -17,10 +17,10 @@ function mockFetch(body, { ok = true, status = 200 } = {}) {
   return { fetchImpl, calls };
 }
 
-test("advertises exactly six tools with JSON schemas", () => {
+test("advertises exactly nine tools with JSON schemas", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((t) => t.name),
-    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search"],
+    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search", "smithsonian_search", "europeana_search", "congress_search"],
   );
   for (const tool of TOOL_DEFINITIONS) {
     assert.equal(tool.inputSchema.type, "object");
@@ -252,8 +252,8 @@ test("validation errors are ToolErrors with actionable messages", async () => {
 
 test("redactUrl strips credential parameters", () => {
   assert.equal(
-    redactUrl("https://api.example.org/x?api_key=abc&key=def&q=hi"),
-    "https://api.example.org/x?api_key=REDACTED&key=REDACTED&q=hi",
+    redactUrl("https://api.example.org/x?api_key=abc&key=def&wskey=ghi&q=hi"),
+    "https://api.example.org/x?api_key=REDACTED&key=REDACTED&wskey=REDACTED&q=hi",
   );
 });
 
@@ -289,6 +289,149 @@ test("nara_search without a key fails gracefully and names the env var", async (
   await assert.rejects(
     callTool("nara_search", { query: "x" }, { fetchImpl, env: {} }),
     (err) => err instanceof ToolError && /NARA_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0, "must not call the API without a key");
+});
+
+test("smithsonian_search sends api_key and normalizes rows", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    response: {
+      rowCount: 3,
+      rows: [
+        {
+          id: "edanmdm-abc",
+          title: "Frederick Douglass",
+          unitCode: "NMAAHC",
+          content: {
+            descriptiveNonRepeating: {
+              record_ID: "edanmdm-abc",
+              unit_code: "NMAAHC",
+              record_link: "https://www.si.edu/object/abc",
+              online_media: { media: [{ thumbnail: "https://example.org/t.jpg", content: "https://example.org/full.jpg" }] },
+            },
+            indexedStructured: { date: ["1870s"] },
+          },
+        },
+      ],
+    },
+  });
+  const out = await callTool(
+    "smithsonian_search",
+    { query: "Frederick Douglass", limit: 5, start: 10 },
+    { fetchImpl, env: { SMITHSONIAN_API_KEY: "test-si-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://api.si.edu/openaccess/api/v1.0/search");
+  assert.equal(url.searchParams.get("q"), "Frederick Douglass");
+  assert.equal(url.searchParams.get("rows"), "5");
+  assert.equal(url.searchParams.get("start"), "10");
+  assert.equal(url.searchParams.get("api_key"), "test-si-key");
+  assert.equal(out.total, 3);
+  assert.equal(out.results[0].title, "Frederick Douglass");
+  assert.equal(out.results[0].unit_code, "NMAAHC");
+  assert.equal(out.results[0].thumbnail, "https://example.org/t.jpg");
+});
+
+test("smithsonian_search without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("smithsonian_search", { query: "x" }, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /SMITHSONIAN_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0, "must not call the API without a key");
+});
+
+test("europeana_search sends wskey and normalizes items", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    totalResults: 42,
+    items: [
+      {
+        id: "/90402/SK-A-2344",
+        title: ["The Milkmaid"],
+        dcCreator: ["Johannes Vermeer"],
+        year: ["c. 1660"],
+        dataProvider: ["Rijksmuseum"],
+        country: ["Netherlands"],
+        rights: ["http://creativecommons.org/publicdomain/mark/1.0/"],
+        guid: "https://www.europeana.eu/item/90402/SK_A_2344",
+        edmPreview: ["https://example.org/preview.jpg"],
+      },
+    ],
+  });
+  const out = await callTool(
+    "europeana_search",
+    { query: "Vermeer Milkmaid", limit: 5 },
+    { fetchImpl, env: { EUROPEANA_API_KEY: "test-eu-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://api.europeana.eu/record/v2/search.json");
+  assert.equal(url.searchParams.get("query"), "Vermeer Milkmaid");
+  assert.equal(url.searchParams.get("rows"), "5");
+  assert.equal(url.searchParams.get("start"), "1");
+  assert.equal(url.searchParams.get("wskey"), "test-eu-key");
+  assert.equal(out.total, 42);
+  assert.equal(out.results[0].title, "The Milkmaid");
+  assert.deepEqual(out.results[0].creator, ["Johannes Vermeer"]);
+  assert.equal(out.results[0].thumbnail, "https://example.org/preview.jpg");
+});
+
+test("europeana_search without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("europeana_search", { query: "x" }, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /EUROPEANA_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0, "must not call the API without a key");
+});
+
+test("congress_search lists bills by congress/type and filters page by query", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    pagination: { count: 100 },
+    bills: [
+      { congress: 119, type: "HR", number: "1", title: "Voting Rights Act", latestAction: { text: "Referred", actionDate: "2025-01-03" }, updateDate: "2025-01-04", url: "https://api.congress.gov/v3/bill/119/hr/1" },
+      { congress: 119, type: "HR", number: "2", title: "Farm Bill", latestAction: { text: "Referred", actionDate: "2025-01-03" }, updateDate: "2025-01-04", url: "https://api.congress.gov/v3/bill/119/hr/2" },
+    ],
+  });
+  const out = await callTool(
+    "congress_search",
+    { resource: "bills", congress: 119, bill_type: "hr", query: "voting", limit: 10 },
+    { fetchImpl, env: { CONGRESS_API_KEY: "test-congress-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://api.congress.gov/v3/bill/119/hr");
+  assert.equal(url.searchParams.get("format"), "json");
+  assert.equal(url.searchParams.get("limit"), "10");
+  assert.equal(url.searchParams.get("api_key"), "test-congress-key");
+  assert.equal(out.total, 100);
+  assert.equal(out.results.length, 1);
+  assert.equal(out.results[0].title, "Voting Rights Act");
+});
+
+test("congress_search lists members and validates bill_type", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    pagination: { count: 535 },
+    members: [
+      { bioguideId: "X000001", name: "Example, Jane", partyName: "Independent", state: "Pennsylvania", district: 3, updateDate: "2025-01-01", url: "https://api.congress.gov/v3/member/X000001" },
+    ],
+  });
+  const out = await callTool(
+    "congress_search",
+    { resource: "members", congress: 119 },
+    { fetchImpl, env: { CONGRESS_API_KEY: "test-congress-key" } },
+  );
+  assert.equal(new URL(calls[0].url).pathname, "/v3/member/congress/119");
+  assert.equal(out.results[0].bioguide_id, "X000001");
+  await assert.rejects(
+    callTool("congress_search", { bill_type: "hr" }, { fetchImpl, env: { CONGRESS_API_KEY: "k" } }),
+    /bill_type.*requires "congress"/,
+  );
+});
+
+test("congress_search without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("congress_search", {}, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /CONGRESS_API_KEY/.test(err.message),
   );
   assert.equal(calls.length, 0, "must not call the API without a key");
 });
