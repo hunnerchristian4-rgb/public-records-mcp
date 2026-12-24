@@ -224,6 +224,33 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "nara_search",
+    description:
+      "Search the U.S. National Archives Catalog (NARA) — descriptions of federal " +
+      "records, photographs, film, maps, and artifacts from every agency and " +
+      "presidential library, including Freedmen's Bureau records. Supports boolean " +
+      "operators (AND, OR, NOT), wildcards (*), and exact phrases. " +
+      "Requires the NARA_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search terms, e.g. \"Freedmen's Bureau labor contract Chester\".",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -552,12 +579,52 @@ async function fredSeries(args, { fetchImpl, env }) {
   };
 }
 
+async function naraSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const apiKey = requireKey(
+    env,
+    "NARA_API_KEY",
+    "https://www.archives.gov/research/catalog/help/api-getting-started (email Catalog_API@nara.gov)",
+  );
+
+  const url = new URL("https://catalog.archives.gov/api/v2/records/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("limit", String(limit));
+
+  const data = await fetchJson(url.toString(), {
+    fetchImpl,
+    headers: { "x-api-key": apiKey },
+    source: "NARA Catalog",
+  });
+  const hits = data.body?.hits ?? data.hits ?? {};
+  const results = asArray(hits.hits).slice(0, limit).map((hit) => {
+    const record = hit._source?.record ?? hit._source ?? hit;
+    const naId = record.naId ?? record.na_id ?? record.id;
+    return {
+      na_id: naId,
+      title: record.title,
+      level_of_description: record.levelOfDescription,
+      record_group_number: record.recordGroupNumber,
+      url: naId ? `https://catalog.archives.gov/id/${naId}` : undefined,
+    };
+  });
+
+  return {
+    source: "U.S. National Archives Catalog (NARA)",
+    query,
+    total: hits.total?.value ?? hits.total ?? results.length,
+    results,
+  };
+}
+
 const HANDLERS = {
   loc_search: locSearch,
   dpla_search: dplaSearch,
   courtlistener_search: courtlistenerSearch,
   census_data: censusData,
   fred_series: fredSeries,
+  nara_search: naraSearch,
 };
 
 export const TOOL_NAMES = Object.keys(HANDLERS);

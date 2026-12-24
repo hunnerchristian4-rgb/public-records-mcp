@@ -1,1 +1,42 @@
-{"author":"Hunter Christian Smith","bin":{"public-records-mcp":"bin/public-records-mcp.js"},"description":"MCP server for U.S. public records: Library of Congress, DPLA, CourtListener, Census Bureau, and FRED. Zero dependencies.","engines":{"node":">=18"},"exports":{".":"./src/index.js"},"files":["bin","src","examples","README.md","LICENSE"],"keywords":["mcp","model-context-protocol","public-records","library-of-congress","dpla","courtlistener","census","fred","open-data"],"license":"MIT","main":"src/index.js","name":"public-records-mcp","scripts":{"start":"node bin/public-records-mcp.js","test":"node --test"},"type":"module","version":"0.1.0"}
+{
+  "author": "Hunter Christian Smith",
+  "bin": {
+    "public-records-mcp": "bin/public-records-mcp.js"
+  },
+  "description": "MCP server for U.S. public records: Library of Congress, DPLA, CourtListener, Census Bureau, FRED, and National Archives (NARA). Zero dependencies.",
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "public-records",
+    "library-of-congress",
+    "dpla",
+    "courtlistener",
+    "census",
+    "fred",
+    "open-data",
+    "nara",
+    "national-archives"
+  ],
+  "license": "MIT",
+  "main": "src/index.js",
+  "name": "public-records-mcp",
+  "scripts": {
+    "start": "node bin/public-records-mcp.js",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

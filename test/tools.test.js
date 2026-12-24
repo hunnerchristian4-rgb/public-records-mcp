@@ -17,10 +17,10 @@ function mockFetch(body, { ok = true, status = 200 } = {}) {
   return { fetchImpl, calls };
 }
 
-test("advertises exactly five tools with JSON schemas", () => {
+test("advertises exactly six tools with JSON schemas", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((t) => t.name),
-    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series"],
+    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search"],
   );
   for (const tool of TOOL_DEFINITIONS) {
     assert.equal(tool.inputSchema.type, "object");
@@ -255,4 +255,40 @@ test("redactUrl strips credential parameters", () => {
     redactUrl("https://api.example.org/x?api_key=abc&key=def&q=hi"),
     "https://api.example.org/x?api_key=REDACTED&key=REDACTED&q=hi",
   );
+});
+
+test("nara_search sends x-api-key header and normalizes hits", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    body: {
+      hits: {
+        total: { value: 7 },
+        hits: [
+          { _source: { record: { naId: 12345, title: "Labor contract", levelOfDescription: "fileUnit", recordGroupNumber: 105 } } },
+        ],
+      },
+    },
+  });
+  const out = await callTool(
+    "nara_search",
+    { query: "Freedmen's Bureau Chester", limit: 5 },
+    { fetchImpl, env: { NARA_API_KEY: "test-nara-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://catalog.archives.gov/api/v2/records/search");
+  assert.equal(url.searchParams.get("q"), "Freedmen's Bureau Chester");
+  assert.equal(url.searchParams.get("limit"), "5");
+  assert.equal(calls[0].options.headers["x-api-key"], "test-nara-key");
+  assert.doesNotMatch(calls[0].url, /test-nara-key/);
+  assert.equal(out.total, 7);
+  assert.equal(out.results[0].title, "Labor contract");
+  assert.equal(out.results[0].url, "https://catalog.archives.gov/id/12345");
+});
+
+test("nara_search without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("nara_search", { query: "x" }, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /NARA_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0, "must not call the API without a key");
 });

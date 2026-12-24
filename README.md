@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
 An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
-Claude — or any MCP client — read-only access to five major U.S. public-records and
+Claude — or any MCP client — read-only access to six major U.S. public-records and
 open-data sources:
 
 - **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
@@ -15,6 +15,7 @@ open-data sources:
 - **CourtListener** (Free Law Project) — court opinions, RECAP dockets, judges
 - **U.S. Census Bureau** — ACS, decennial census, and other datasets
 - **FRED** (Federal Reserve Economic Data) — economic time series
+- **National Archives Catalog (NARA)** — federal records descriptions, incl. Freedmen's Bureau
 
 Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
 implemented directly in [`src/server.js`](src/server.js), so there is nothing to
@@ -28,6 +29,7 @@ install beyond Node.js 18+ — no SDK, no build step.
 | `dpla_search` | [DPLA](https://pro.dp.la/developers) | `DPLA_API_KEY` (required) | Search DPLA items across U.S. libraries, archives, and museums. |
 | `courtlistener_search` | [CourtListener](https://www.courtlistener.com/help/api/rest/) | `COURTLISTENER_TOKEN` (optional, higher rate limits) | Search opinions (`o`), RECAP documents (`r`), dockets (`d`), or people/judges (`p`). Supports CourtListener query syntax. |
 | `census_data` | [Census Bureau](https://www.census.gov/data/developers/guidance/api-user-guide.html) | `CENSUS_API_KEY` (optional, higher rate limits) | Fetch variables for a geography from a dataset/year (defaults to ACS 5-year). Returns records keyed by variable code. |
+| `nara_search` | [NARA Catalog](https://catalog.archives.gov/api/v2/api-docs/) | `NARA_API_KEY` (required) | Search federal records descriptions (boolean/wildcard/phrase queries). Returns NAID, title, level, record group, and catalog URL. |
 | `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
 
 All tools are read-only, validate their arguments, time out after 15 seconds, and
@@ -45,6 +47,7 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 | `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
 | `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
 | `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+| `NARA_API_KEY` | `nara_search` | Email <Catalog_API@nara.gov>; see <https://www.archives.gov/research/catalog/help/api-getting-started> |
 
 `loc_search` needs no key at all, so the server is useful immediately.
 
@@ -75,7 +78,8 @@ Add this to your `claude_desktop_config.json`
         "DPLA_API_KEY": "your-dpla-key",
         "COURTLISTENER_TOKEN": "your-courtlistener-token",
         "CENSUS_API_KEY": "your-census-key",
-        "FRED_API_KEY": "your-fred-key"
+        "FRED_API_KEY": "your-fred-key",
+        "NARA_API_KEY": "your-nara-key"
       }
     }
   }
@@ -103,6 +107,7 @@ Once connected, just ask in natural language — the model picks the tool:
 - “Find DPLA items about Freedmen's Bureau labor contracts.”
 - “Search CourtListener for recent Third Circuit opinions mentioning qualified immunity.”
 - “What's the total population of every Pennsylvania county in the 2023 ACS 5-year data?”
+- “Search the National Archives Catalog for Freedmen's Bureau labor contracts in Chester County.”
 - “Pull monthly UNRATE from FRED since 2020 and chart the trend.”
 
 See [`examples/prompts.md`](examples/prompts.md) for more, and
@@ -125,6 +130,9 @@ client that spawns the server and calls `tools/list` / `tools/call` over stdio.
 { "year": 2023, "dataset": "acs/acs5",
   "variables": ["NAME", "B01003_001E"],
   "for_geography": "county:*", "in_geography": "state:42" }
+
+// nara_search
+{ "query": "Freedmen's Bureau labor contract", "limit": 10 }
 
 // fred_series
 { "series_id": "UNRATE", "observation_start": "2020-01-01", "sort_order": "asc" }
@@ -163,7 +171,7 @@ const result = await callTool("loc_search", { query: "Sanborn maps" });
 - Upstream rate limits apply; the optional CourtListener and Census keys raise
   theirs. Please be a good citizen of these free public APIs.
 - This project is not affiliated with the Library of Congress, DPLA, Free Law
-  Project, the Census Bureau, or the Federal Reserve.
+  Project, the Census Bureau, the Federal Reserve, or the National Archives.
 
 ## Contributing
 
