@@ -9,6 +9,7 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](GOOD-FIRST-ISSUES.md)
 [![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-compatible-blue.svg)](https://modelcontextprotocol.io)
 
+
 **18 public-records tools for Claude or any MCP client — Library of Congress, NARA, CourtListener, Census, FRED and more, with zero dependencies.**
 
 ```text
@@ -39,6 +40,10 @@ Add free keys later only for the sources you actually use (see
 | `federal_register_search` | Federal Register | Rules, notices, presidential documents |
 | `property_records_links` | NY/FL county records | Official deed/assessment search link-outs |
 | `business_registry_links` | NY/DE/FL registries | Official entity-search link-outs |
+
+
+[![public-records-mcp MCP server](https://glama.ai/mcp/servers/@hunnerchristian4-rgb/public-records-mcp/badge)](https://glama.ai/mcp/servers/@hunnerchristian4-rgb/public-records-mcp)
+
 
 Bonus, also usable with no key (a free key only raises rate limits):
 `courtlistener_search` (court opinions/dockets/judges) and `census_data`
