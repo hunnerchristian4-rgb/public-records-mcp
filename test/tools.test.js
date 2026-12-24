@@ -1,0 +1,258 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TOOL_DEFINITIONS, ToolError, callTool, redactUrl } from "../src/tools.js";
+
+/** Build a mock fetch that records calls and returns a canned JSON body. */
+function mockFetch(body, { ok = true, status = 200 } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), options });
+    return {
+      ok,
+      status,
+      json: async () => body,
+      text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+    };
+  };
+  return { fetchImpl, calls };
+}
+
+test("advertises exactly five tools with JSON schemas", () => {
+  assert.deepEqual(
+    TOOL_DEFINITIONS.map((t) => t.name),
+    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series"],
+  );
+  for (const tool of TOOL_DEFINITIONS) {
+    assert.equal(tool.inputSchema.type, "object");
+    assert.ok(tool.description.length > 20);
+    assert.ok(Array.isArray(tool.inputSchema.required));
+  }
+});
+
+test("loc_search queries LOC without a key and normalizes results", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    pagination: { of: 42 },
+    results: [
+      {
+        id: "https://www.loc.gov/item/123/",
+        title: "Chester County map",
+        date: "1870",
+        url: "https://www.loc.gov/item/123/",
+        description: ["A map."],
+        subject: ["South Carolina"],
+        contributor: ["Someone"],
+        original_format: ["map"],
+      },
+    ],
+  });
+  const out = await callTool(
+    "loc_search",
+    { query: "Chester County", format: "maps", limit: 5 },
+    { fetchImpl, env: {} },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.hostname, "www.loc.gov");
+  assert.equal(url.pathname, "/maps/");
+  assert.equal(url.searchParams.get("q"), "Chester County");
+  assert.equal(url.searchParams.get("fo"), "json");
+  assert.equal(url.searchParams.get("c"), "5");
+  assert.equal(out.total, 42);
+  assert.equal(out.results[0].title, "Chester County map");
+  assert.deepEqual(out.results[0].subjects, ["South Carolina"]);
+});
+
+test("dpla_search sends the API key and normalizes docs", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    count: 1,
+    docs: [
+      {
+        id: "abc",
+        isShownAt: "https://example.org/item",
+        dataProvider: "State Library",
+        provider: { name: "DPLA Partner" },
+        sourceResource: {
+          title: ["Labor contract"],
+          creator: ["Freedmen's Bureau"],
+          date: { displayDate: "1868" },
+          description: ["Contract text"],
+        },
+      },
+    ],
+  });
+  const out = await callTool(
+    "dpla_search",
+    { query: "labor contract" },
+    { fetchImpl, env: { DPLA_API_KEY: "test-dpla-key" } },
+  );
+  assert.equal(new URL(calls[0].url).searchParams.get("api_key"), "test-dpla-key");
+  assert.equal(out.results[0].title, "Labor contract");
+  assert.equal(out.results[0].date, "1868");
+  assert.equal(out.results[0].provider, "DPLA Partner");
+});
+
+test("dpla_search without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("dpla_search", { query: "x" }, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /DPLA_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0, "must not call the API without a key");
+});
+
+test("courtlistener_search sends the token header when configured", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    count: 1,
+    results: [
+      {
+        id: 7,
+        caseName: "Brown v. Board of Education",
+        court: "Supreme Court of the United States",
+        dateFiled: "1954-05-17",
+        citation: ["347 U.S. 483"],
+        snippet: "separate <em>educational</em> facilities",
+        absolute_url: "/opinion/7/brown/",
+      },
+    ],
+  });
+  const out = await callTool(
+    "courtlistener_search",
+    { query: "Brown v Board" },
+    { fetchImpl, env: { COURTLISTENER_TOKEN: "secret-token" } },
+  );
+  assert.equal(calls[0].options.headers.Authorization, "Token secret-token");
+  assert.equal(out.authenticated, true);
+  assert.equal(out.results[0].case_name, "Brown v. Board of Education");
+  assert.equal(out.results[0].snippet, "separate educational facilities");
+  assert.equal(out.results[0].url, "https://www.courtlistener.com/opinion/7/brown/");
+});
+
+test("courtlistener_search works without a token (no auth header)", async () => {
+  const { fetchImpl, calls } = mockFetch({ count: 0, results: [] });
+  const out = await callTool(
+    "courtlistener_search",
+    { query: "anything", type: "d" },
+    { fetchImpl, env: {} },
+  );
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+  assert.equal(new URL(calls[0].url).searchParams.get("type"), "d");
+  assert.equal(out.authenticated, false);
+});
+
+test("census_data converts the header-row array into records", async () => {
+  const { fetchImpl, calls } = mockFetch([
+    ["NAME", "B01003_001E", "state"],
+    ["Pennsylvania", "13002700", "42"],
+    ["Ohio", "11780017", "39"],
+  ]);
+  const out = await callTool(
+    "census_data",
+    {
+      year: 2023,
+      variables: ["NAME", "B01003_001E"],
+      for_geography: "state:*",
+    },
+    { fetchImpl, env: { CENSUS_API_KEY: "census-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/data/2023/acs/acs5");
+  assert.equal(url.searchParams.get("get"), "NAME,B01003_001E");
+  assert.equal(url.searchParams.get("for"), "state:*");
+  assert.equal(url.searchParams.get("key"), "census-key");
+  assert.deepEqual(out.records[0], {
+    NAME: "Pennsylvania",
+    B01003_001E: "13002700",
+    state: "42",
+  });
+});
+
+test("census_data rejects malformed arguments", async () => {
+  const { fetchImpl } = mockFetch([]);
+  await assert.rejects(
+    callTool("census_data", { year: 2023, variables: [], for_geography: "state:*" }, { fetchImpl, env: {} }),
+    /variables/,
+  );
+  await assert.rejects(
+    callTool(
+      "census_data",
+      { year: 2023, dataset: "../etc", variables: ["NAME"], for_geography: "state:*" },
+      { fetchImpl, env: {} },
+    ),
+    /dataset/,
+  );
+});
+
+test("fred_series parses observations, including missing values", async () => {
+  const { fetchImpl, calls } = mockFetch({
+    count: 3,
+    units: "Percent",
+    observation_start: "2024-01-01",
+    observation_end: "2024-03-01",
+    observations: [
+      { date: "2024-01-01", value: "3.7" },
+      { date: "2024-02-01", value: "." },
+      { date: "2024-03-01", value: "3.9" },
+    ],
+  });
+  const out = await callTool(
+    "fred_series",
+    { series_id: "unrate", observation_start: "2024-01-01" },
+    { fetchImpl, env: { FRED_API_KEY: "fred-key" } },
+  );
+  const url = new URL(calls[0].url);
+  assert.equal(url.searchParams.get("series_id"), "UNRATE");
+  assert.equal(url.searchParams.get("api_key"), "fred-key");
+  assert.deepEqual(out.observations, [
+    { date: "2024-01-01", value: 3.7 },
+    { date: "2024-02-01", value: null },
+    { date: "2024-03-01", value: 3.9 },
+  ]);
+});
+
+test("fred_series without a key fails gracefully and names the env var", async () => {
+  const { fetchImpl, calls } = mockFetch({});
+  await assert.rejects(
+    callTool("fred_series", { series_id: "UNRATE" }, { fetchImpl, env: {} }),
+    (err) => err instanceof ToolError && /FRED_API_KEY/.test(err.message),
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("upstream HTTP errors surface status but never leak the API key", async () => {
+  const { fetchImpl } = mockFetch("invalid key", { ok: false, status: 403 });
+  await assert.rejects(
+    callTool(
+      "fred_series",
+      { series_id: "UNRATE" },
+      { fetchImpl, env: { FRED_API_KEY: "super-secret" } },
+    ),
+    (err) => {
+      assert.match(err.message, /HTTP 403/);
+      assert.doesNotMatch(err.message, /super-secret/);
+      return true;
+    },
+  );
+});
+
+test("validation errors are ToolErrors with actionable messages", async () => {
+  const { fetchImpl } = mockFetch({});
+  await assert.rejects(callTool("loc_search", {}, { fetchImpl, env: {} }), /"query" is required/);
+  await assert.rejects(
+    callTool("loc_search", { query: "x", limit: 500 }, { fetchImpl, env: {} }),
+    /"limit" must be an integer between 1 and 100/,
+  );
+  await assert.rejects(
+    callTool("fred_series", { series_id: "UNRATE", observation_start: "Jan 2024" }, {
+      fetchImpl,
+      env: { FRED_API_KEY: "k" },
+    }),
+    /YYYY-MM-DD/,
+  );
+  await assert.rejects(callTool("nope", {}, { fetchImpl, env: {} }), /Unknown tool/);
+});
+
+test("redactUrl strips credential parameters", () => {
+  assert.equal(
+    redactUrl("https://api.example.org/x?api_key=abc&key=def&q=hi"),
+    "https://api.example.org/x?api_key=REDACTED&key=REDACTED&q=hi",
+  );
+});

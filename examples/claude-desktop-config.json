@@ -1,0 +1,1 @@
+{"mcpServers":{"public-records":{"args":["/absolute/path/to/public-records-mcp/bin/public-records-mcp.js"],"command":"node","env":{"CENSUS_API_KEY":"your-census-key","COURTLISTENER_TOKEN":"your-courtlistener-token","DPLA_API_KEY":"your-dpla-key","FRED_API_KEY":"your-fred-key"}}}}

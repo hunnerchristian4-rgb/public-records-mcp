@@ -1,0 +1,174 @@
+# public-records-mcp
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-compatible-blue.svg)](https://modelcontextprotocol.io)
+[![Dependencies: none](https://img.shields.io/badge/dependencies-none-success.svg)](package.json)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
+
+An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
+Claude — or any MCP client — read-only access to five major U.S. public-records and
+open-data sources:
+
+- **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
+- **DPLA** (Digital Public Library of America) — aggregated library/archive/museum metadata
+- **CourtListener** (Free Law Project) — court opinions, RECAP dockets, judges
+- **U.S. Census Bureau** — ACS, decennial census, and other datasets
+- **FRED** (Federal Reserve Economic Data) — economic time series
+
+Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
+implemented directly in [`src/server.js`](src/server.js), so there is nothing to
+install beyond Node.js 18+ — no SDK, no build step.
+
+## Tools
+
+| Tool | Source | API key | What it does |
+| --- | --- | --- | --- |
+| `loc_search` | [Library of Congress](https://www.loc.gov/apis/) | None | Search LOC digital collections, optionally restricted to one format (`photos`, `maps`, `newspapers`, `books`, `manuscripts`, `audio`, `film-and-videos`, `notated-music`). |
+| `dpla_search` | [DPLA](https://pro.dp.la/developers) | `DPLA_API_KEY` (required) | Search DPLA items across U.S. libraries, archives, and museums. |
+| `courtlistener_search` | [CourtListener](https://www.courtlistener.com/help/api/rest/) | `COURTLISTENER_TOKEN` (optional, higher rate limits) | Search opinions (`o`), RECAP documents (`r`), dockets (`d`), or people/judges (`p`). Supports CourtListener query syntax. |
+| `census_data` | [Census Bureau](https://www.census.gov/data/developers/guidance/api-user-guide.html) | `CENSUS_API_KEY` (optional, higher rate limits) | Fetch variables for a geography from a dataset/year (defaults to ACS 5-year). Returns records keyed by variable code. |
+| `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
+
+All tools are read-only, validate their arguments, time out after 15 seconds, and
+return normalized JSON. If a required key is missing, the tool returns a clear
+error naming the environment variable and where to get a free key — it never
+crashes the server, and keys are redacted from any error message.
+
+## API keys
+
+Keys are read **only** from environment variables; nothing is stored in the repo.
+
+| Variable | Required for | Get a free key |
+| --- | --- | --- |
+| `DPLA_API_KEY` | `dpla_search` | <https://pro.dp.la/developers/api-key> |
+| `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
+| `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
+| `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+
+`loc_search` needs no key at all, so the server is useful immediately.
+
+## Install
+
+Requires Node.js 18 or newer (for the built-in `fetch`).
+
+```bash
+git clone <this-repo-url> public-records-mcp
+cd public-records-mcp
+npm test        # optional: runs the mocked test suite, fully offline
+```
+
+There is no `npm install` step — the package has zero dependencies.
+
+### Claude Desktop
+
+Add this to your `claude_desktop_config.json`
+(see also [`examples/claude-desktop-config.json`](examples/claude-desktop-config.json)):
+
+```json
+{
+  "mcpServers": {
+    "public-records": {
+      "command": "node",
+      "args": ["/absolute/path/to/public-records-mcp/bin/public-records-mcp.js"],
+      "env": {
+        "DPLA_API_KEY": "your-dpla-key",
+        "COURTLISTENER_TOKEN": "your-courtlistener-token",
+        "CENSUS_API_KEY": "your-census-key",
+        "FRED_API_KEY": "your-fred-key"
+      }
+    }
+  }
+}
+```
+
+### Claude Code
+
+```bash
+claude mcp add public-records \
+  -e DPLA_API_KEY=your-dpla-key \
+  -e FRED_API_KEY=your-fred-key \
+  -- node /absolute/path/to/public-records-mcp/bin/public-records-mcp.js
+```
+
+Any other MCP client that speaks stdio works the same way: run
+`node bin/public-records-mcp.js` (or `npm start`) with the key variables in its
+environment.
+
+## Usage
+
+Once connected, just ask in natural language — the model picks the tool:
+
+- “Search the Library of Congress for 1870 maps of Chester County, South Carolina.”
+- “Find DPLA items about Freedmen's Bureau labor contracts.”
+- “Search CourtListener for recent Third Circuit opinions mentioning qualified immunity.”
+- “What's the total population of every Pennsylvania county in the 2023 ACS 5-year data?”
+- “Pull monthly UNRATE from FRED since 2020 and chart the trend.”
+
+See [`examples/prompts.md`](examples/prompts.md) for more, and
+[`examples/node-client.mjs`](examples/node-client.mjs) for a minimal programmatic
+client that spawns the server and calls `tools/list` / `tools/call` over stdio.
+
+### Tool arguments at a glance
+
+```jsonc
+// loc_search
+{ "query": "Chester County South Carolina", "format": "maps", "limit": 10, "page": 1 }
+
+// dpla_search
+{ "query": "Freedmen's Bureau labor contract", "limit": 10, "page": 1 }
+
+// courtlistener_search
+{ "query": "\"qualified immunity\"", "type": "o", "limit": 10, "order_by": "dateFiled desc" }
+
+// census_data  (B01003_001E = total population in the ACS)
+{ "year": 2023, "dataset": "acs/acs5",
+  "variables": ["NAME", "B01003_001E"],
+  "for_geography": "county:*", "in_geography": "state:42" }
+
+// fred_series
+{ "series_id": "UNRATE", "observation_start": "2020-01-01", "sort_order": "asc" }
+```
+
+## Development
+
+```bash
+npm test    # node --test; all upstream APIs are mocked, no network or keys needed
+```
+
+Layout:
+
+```
+bin/public-records-mcp.js   executable entry point (stdio server)
+src/server.js               MCP JSON-RPC protocol handling
+src/tools.js                tool schemas + API handlers (injectable fetch/env)
+src/index.js                library exports
+test/                       node:test suites with mocked fetch
+examples/                   client config, prompts, programmatic client
+```
+
+Handlers accept an injected `fetchImpl` and `env`, which is how the tests run
+offline — and how you can embed the tools in your own code:
+
+```js
+import { callTool } from "public-records-mcp";
+
+const result = await callTool("loc_search", { query: "Sanborn maps" });
+```
+
+## Notes & limits
+
+- Results are normalized summaries (title, date, URL, provider, …), not full
+  upstream payloads. Follow the returned URLs for complete records.
+- Upstream rate limits apply; the optional CourtListener and Census keys raise
+  theirs. Please be a good citizen of these free public APIs.
+- This project is not affiliated with the Library of Congress, DPLA, Free Law
+  Project, the Census Bureau, or the Federal Reserve.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and new-source proposals are welcome.
+
+## License
+
+[MIT](LICENSE) © Hunter Christian Smith

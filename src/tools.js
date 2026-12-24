@@ -1,0 +1,586 @@
+/**
+ * Tool definitions and handlers for public-records-mcp.
+ *
+ * Every handler is read-only, takes plain JSON arguments, and returns a
+ * plain JSON-serializable object. Network access goes through an injectable
+ * `fetchImpl` and credentials through an injectable `env` object so tests
+ * can run fully offline with mocked responses.
+ */
+
+export class ToolError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ToolError";
+  }
+}
+
+const USER_AGENT = "public-records-mcp/0.1.0 (+https://github.com/)";
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+/* ------------------------------------------------------------------ */
+/* Tool schemas (advertised via tools/list)                            */
+/* ------------------------------------------------------------------ */
+
+export const TOOL_DEFINITIONS = [
+  {
+    name: "loc_search",
+    description:
+      "Search the Library of Congress digital collections (books, photos, maps, " +
+      "newspapers, manuscripts, audio, and more). No API key required.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search terms, e.g. \"Chester County South Carolina 1870\".",
+        },
+        format: {
+          type: "string",
+          enum: [
+            "all",
+            "photos",
+            "maps",
+            "newspapers",
+            "books",
+            "manuscripts",
+            "audio",
+            "film-and-videos",
+            "notated-music",
+          ],
+          default: "all",
+          description: "Restrict results to one LOC format collection.",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+        page: {
+          type: "integer",
+          minimum: 1,
+          default: 1,
+          description: "Result page to fetch (1-based).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dpla_search",
+    description:
+      "Search the Digital Public Library of America (DPLA), which aggregates " +
+      "metadata from libraries, archives, and museums across the United States. " +
+      "Requires the DPLA_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search terms, e.g. \"Freedmen's Bureau labor contract\".",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+        page: {
+          type: "integer",
+          minimum: 1,
+          default: 1,
+          description: "Result page to fetch (1-based).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "courtlistener_search",
+    description:
+      "Search CourtListener (Free Law Project) for court opinions, RECAP/PACER " +
+      "dockets and documents, and judges. Works without a token at lower rate " +
+      "limits; set COURTLISTENER_TOKEN for higher limits.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "Search terms. Supports CourtListener/Lucene syntax, e.g. " +
+            "\"qualified immunity\" or 'caseName:\"Brown v. Board\"'.",
+        },
+        type: {
+          type: "string",
+          enum: ["o", "r", "d", "p"],
+          default: "o",
+          description:
+            "Result type: o = opinions, r = RECAP documents, d = dockets, p = people (judges).",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 10,
+          description: "Maximum number of results to return (1-100).",
+        },
+        order_by: {
+          type: "string",
+          description:
+            "Optional sort, e.g. \"score desc\" (default) or \"dateFiled desc\".",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "census_data",
+    description:
+      "Fetch U.S. Census Bureau data (ACS, decennial census, and other datasets) " +
+      "for a set of variables and a geography. Works without a key at lower rate " +
+      "limits; set CENSUS_API_KEY for higher limits.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        year: {
+          type: "integer",
+          minimum: 1790,
+          maximum: 2100,
+          description: "Data year, e.g. 2023 for the 2023 ACS 5-year estimates.",
+        },
+        dataset: {
+          type: "string",
+          default: "acs/acs5",
+          description:
+            "Census dataset path, e.g. \"acs/acs5\", \"acs/acs1\", or \"dec/pl\".",
+        },
+        variables: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          description:
+            "Variable codes to fetch, e.g. [\"NAME\", \"B01003_001E\"] " +
+            "(NAME and total population in the ACS).",
+        },
+        for_geography: {
+          type: "string",
+          description:
+            "The Census API \"for\" geography clause, e.g. \"state:*\", " +
+            "\"county:*\", or \"place:61000\".",
+        },
+        in_geography: {
+          type: "string",
+          description:
+            "Optional Census API \"in\" clause narrowing the geography, " +
+            "e.g. \"state:42\" for counties within Pennsylvania.",
+        },
+      },
+      required: ["year", "variables", "for_geography"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "fred_series",
+    description:
+      "Fetch observations for a FRED (Federal Reserve Economic Data, St. Louis Fed) " +
+      "time series, e.g. UNRATE (unemployment rate) or CPIAUCSL (consumer price index). " +
+      "Requires the FRED_API_KEY environment variable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        series_id: {
+          type: "string",
+          description: "FRED series ID, e.g. \"UNRATE\", \"CPIAUCSL\", or \"DGS10\".",
+        },
+        observation_start: {
+          type: "string",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          description: "Earliest observation date (YYYY-MM-DD).",
+        },
+        observation_end: {
+          type: "string",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          description: "Latest observation date (YYYY-MM-DD).",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100000,
+          description: "Maximum number of observations to return.",
+        },
+        sort_order: {
+          type: "string",
+          enum: ["asc", "desc"],
+          default: "asc",
+          description: "Sort observations by date ascending or descending.",
+        },
+      },
+      required: ["series_id"],
+      additionalProperties: false,
+    },
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/* Validation helpers                                                  */
+/* ------------------------------------------------------------------ */
+
+function requireString(args, field) {
+  const value = args?.[field];
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new ToolError(`"${field}" is required and must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+function optionalInt(args, field, { min, max, fallback } = {}) {
+  const value = args?.[field];
+  if (value === undefined || value === null) return fallback;
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new ToolError(`"${field}" must be an integer between ${min} and ${max}.`);
+  }
+  return value;
+}
+
+function optionalEnum(args, field, allowed, fallback) {
+  const value = args?.[field];
+  if (value === undefined || value === null) return fallback;
+  if (!allowed.includes(value)) {
+    throw new ToolError(`"${field}" must be one of: ${allowed.join(", ")}.`);
+  }
+  return value;
+}
+
+function requireKey(env, name, signupUrl) {
+  const value = env?.[name];
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new ToolError(
+      `Missing API key: set the ${name} environment variable to use this tool. ` +
+        `Get a free key at ${signupUrl} and add it to your MCP server config's "env" block.`,
+    );
+  }
+  return value.trim();
+}
+
+function asArray(value) {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+function firstString(value) {
+  const [first] = asArray(value);
+  return typeof first === "string" ? first : undefined;
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP helper                                                         */
+/* ------------------------------------------------------------------ */
+
+/** Strip credential query parameters so keys never leak into error text. */
+export function redactUrl(url) {
+  try {
+    const parsed = new URL(url);
+    for (const param of ["api_key", "key", "token"]) {
+      if (parsed.searchParams.has(param)) parsed.searchParams.set(param, "REDACTED");
+    }
+    return parsed.toString();
+  } catch {
+    return String(url);
+  }
+}
+
+async function fetchJson(url, { fetchImpl, headers = {}, source }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
+      signal: controller.signal,
+    });
+  } catch (error) {
+    const reason =
+      error?.name === "AbortError"
+        ? `request timed out after ${DEFAULT_TIMEOUT_MS / 1000}s`
+        : error?.message || "network error";
+    throw new ToolError(`${source} request failed (${reason}): ${redactUrl(url)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    let detail = "";
+    try {
+      detail = (await response.text()).slice(0, 300).trim();
+    } catch {
+      /* body unreadable; status alone is enough */
+    }
+    throw new ToolError(
+      `${source} API returned HTTP ${response.status}` +
+        (detail ? `: ${detail}` : "") +
+        ` (${redactUrl(url)})`,
+    );
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    throw new ToolError(`${source} API returned a non-JSON response (${redactUrl(url)}).`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Handlers                                                            */
+/* ------------------------------------------------------------------ */
+
+async function locSearch(args, { fetchImpl }) {
+  const query = requireString(args, "query");
+  const format = optionalEnum(
+    args,
+    "format",
+    TOOL_DEFINITIONS[0].inputSchema.properties.format.enum,
+    "all",
+  );
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+
+  const path = format === "all" ? "search" : format;
+  const url = new URL(`https://www.loc.gov/${path}/`);
+  url.searchParams.set("q", query);
+  url.searchParams.set("fo", "json");
+  url.searchParams.set("c", String(limit));
+  url.searchParams.set("sp", String(page));
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Library of Congress" });
+  const results = asArray(data.results).map((item) => ({
+    id: item.id,
+    title: item.title,
+    date: item.date,
+    url: item.url,
+    description: asArray(item.description).join(" ") || undefined,
+    subjects: asArray(item.subject).slice(0, 10),
+    contributors: asArray(item.contributor).slice(0, 10),
+    formats: asArray(item.original_format),
+  }));
+
+  return {
+    source: "Library of Congress",
+    query,
+    format,
+    page,
+    total: data.pagination?.of ?? results.length,
+    results,
+  };
+}
+
+async function dplaSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+  const apiKey = requireKey(env, "DPLA_API_KEY", "https://pro.dp.la/developers/api-key");
+
+  const url = new URL("https://api.dp.la/v2/items");
+  url.searchParams.set("q", query);
+  url.searchParams.set("page_size", String(limit));
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("api_key", apiKey);
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "DPLA" });
+  const results = asArray(data.docs).map((doc) => {
+    const resource = doc.sourceResource ?? {};
+    return {
+      id: doc.id,
+      title: firstString(resource.title),
+      creator: asArray(resource.creator),
+      date: resource.date?.displayDate ?? firstString(resource.date),
+      description: asArray(resource.description).join(" ") || undefined,
+      url: doc.isShownAt,
+      provider: doc.provider?.name,
+      data_provider: doc.dataProvider,
+    };
+  });
+
+  return { source: "DPLA", query, page, total: data.count ?? results.length, results };
+}
+
+async function courtlistenerSearch(args, { fetchImpl, env }) {
+  const query = requireString(args, "query");
+  const type = optionalEnum(args, "type", ["o", "r", "d", "p"], "o");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+
+  const url = new URL("https://www.courtlistener.com/api/rest/v4/search/");
+  url.searchParams.set("q", query);
+  url.searchParams.set("type", type);
+  url.searchParams.set("page_size", String(limit));
+  if (typeof args?.order_by === "string" && args.order_by.trim() !== "") {
+    url.searchParams.set("order_by", args.order_by.trim());
+  }
+
+  const headers = {};
+  const token = env?.COURTLISTENER_TOKEN;
+  if (typeof token === "string" && token.trim() !== "") {
+    headers.Authorization = `Token ${token.trim()}`;
+  }
+
+  const data = await fetchJson(url.toString(), {
+    fetchImpl,
+    headers,
+    source: "CourtListener",
+  });
+  const results = asArray(data.results)
+    .slice(0, limit)
+    .map((item) => ({
+      id: item.id ?? item.cluster_id ?? item.docket_id,
+      case_name: item.caseName ?? item.case_name,
+      court: item.court ?? item.court_id,
+      date_filed: item.dateFiled ?? item.date_filed,
+      citation: asArray(item.citation),
+      snippet: typeof item.snippet === "string" ? item.snippet.replace(/<[^>]+>/g, "") : undefined,
+      url: item.absolute_url
+        ? new URL(item.absolute_url, "https://www.courtlistener.com").toString()
+        : undefined,
+    }));
+
+  return {
+    source: "CourtListener",
+    query,
+    type,
+    total: data.count ?? results.length,
+    authenticated: Boolean(headers.Authorization),
+    results,
+  };
+}
+
+async function censusData(args, { fetchImpl, env }) {
+  const year = optionalInt(args, "year", { min: 1790, max: 2100, fallback: undefined });
+  if (year === undefined) throw new ToolError('"year" is required and must be an integer.');
+  const dataset =
+    typeof args?.dataset === "string" && args.dataset.trim() !== ""
+      ? args.dataset.trim().replace(/^\/+|\/+$/g, "")
+      : "acs/acs5";
+  if (!/^[a-z0-9/_-]+$/i.test(dataset)) {
+    throw new ToolError('"dataset" must be a Census dataset path like "acs/acs5".');
+  }
+  const variables = args?.variables;
+  if (
+    !Array.isArray(variables) ||
+    variables.length === 0 ||
+    variables.some((v) => typeof v !== "string" || v.trim() === "")
+  ) {
+    throw new ToolError('"variables" is required and must be a non-empty array of strings.');
+  }
+  const forGeography = requireString(args, "for_geography");
+
+  const url = new URL(`https://api.census.gov/data/${year}/${dataset}`);
+  url.searchParams.set("get", variables.map((v) => v.trim()).join(","));
+  url.searchParams.set("for", forGeography);
+  if (typeof args?.in_geography === "string" && args.in_geography.trim() !== "") {
+    url.searchParams.set("in", args.in_geography.trim());
+  }
+  const key = env?.CENSUS_API_KEY;
+  if (typeof key === "string" && key.trim() !== "") {
+    url.searchParams.set("key", key.trim());
+  }
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Census" });
+  if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0])) {
+    throw new ToolError(
+      "Census API returned no tabular data. Check the year, dataset, variables, and geography.",
+    );
+  }
+  const [header, ...rows] = data;
+  const records = rows.map((row) =>
+    Object.fromEntries(header.map((column, index) => [column, row[index] ?? null])),
+  );
+
+  return {
+    source: "U.S. Census Bureau",
+    year,
+    dataset,
+    variables: header,
+    authenticated: url.searchParams.has("key"),
+    records,
+  };
+}
+
+async function fredSeries(args, { fetchImpl, env }) {
+  const seriesId = requireString(args, "series_id").toUpperCase();
+  const sortOrder = optionalEnum(args, "sort_order", ["asc", "desc"], "asc");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100000, fallback: undefined });
+  const apiKey = requireKey(
+    env,
+    "FRED_API_KEY",
+    "https://fredaccount.stlouisfed.org/apikeys",
+  );
+
+  const url = new URL("https://api.stlouisfed.org/fred/series/observations");
+  url.searchParams.set("series_id", seriesId);
+  url.searchParams.set("api_key", apiKey);
+  url.searchParams.set("file_type", "json");
+  url.searchParams.set("sort_order", sortOrder);
+  for (const field of ["observation_start", "observation_end"]) {
+    const value = args?.[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new ToolError(`"${field}" must be a date in YYYY-MM-DD format.`);
+    }
+    url.searchParams.set(field, value);
+  }
+  if (limit !== undefined) url.searchParams.set("limit", String(limit));
+
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "FRED" });
+  const observations = asArray(data.observations).map((obs) => ({
+    date: obs.date,
+    // FRED uses "." for missing values.
+    value: obs.value === "." || obs.value === undefined ? null : Number(obs.value),
+  }));
+
+  return {
+    source: "FRED (Federal Reserve Bank of St. Louis)",
+    series_id: seriesId,
+    units: data.units,
+    count: data.count ?? observations.length,
+    observation_start: data.observation_start,
+    observation_end: data.observation_end,
+    observations,
+  };
+}
+
+const HANDLERS = {
+  loc_search: locSearch,
+  dpla_search: dplaSearch,
+  courtlistener_search: courtlistenerSearch,
+  census_data: censusData,
+  fred_series: fredSeries,
+};
+
+export const TOOL_NAMES = Object.keys(HANDLERS);
+
+/**
+ * Invoke a tool by name.
+ *
+ * @param {string} name
+ * @param {object} [args]
+ * @param {{fetchImpl?: typeof fetch, env?: Record<string,string|undefined>}} [deps]
+ * @returns {Promise<object>} JSON-serializable result
+ * @throws {ToolError} on validation, missing-key, or upstream API errors
+ */
+export async function callTool(name, args = {}, deps = {}) {
+  const handler = HANDLERS[name];
+  if (!handler) {
+    throw new ToolError(
+      `Unknown tool "${name}". Available tools: ${TOOL_NAMES.join(", ")}.`,
+    );
+  }
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== "function") {
+    throw new ToolError("No fetch implementation available; Node.js 18+ is required.");
+  }
+  return handler(args ?? {}, { fetchImpl, env: deps.env ?? process.env });
+}
