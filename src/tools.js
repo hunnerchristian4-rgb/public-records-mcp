@@ -366,6 +366,61 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "chronicling_america_search",
+    description:
+      "Full-text search Chronicling America, the Library of Congress archive of " +
+      "historic U.S. newspaper pages (1770s-1963). No API key required. " +
+      "Returns matching pages with newspaper title, date, place, and OCR snippet.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search terms, e.g. \"John Smith Chester\"." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100)." },
+        page: { type: "integer", minimum: 1, default: 1, description: "Result page (1-based)." },
+        start_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Earliest issue date (YYYY-MM-DD)." },
+        end_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Latest issue date (YYYY-MM-DD)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "internet_archive_search",
+    description:
+      "Search the Internet Archive catalog (texts, audio, movies, images, software, " +
+      "web captures). No API key required. Supports Lucene syntax, e.g. " +
+      "\"mediatype:texts AND subject:genealogy\" or \"creator:\\\"Twain, Mark\\\"\".",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search terms or Lucene query." },
+        mediatype: { type: "string", enum: ["texts","audio","movies","image","software","web","data","collection"], description: "Restrict to one media type." },
+        sort: { type: "string", description: "Optional sort, e.g. \"downloads desc\" or \"publicdate asc\"." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10, description: "Maximum results (1-100)." },
+        page: { type: "integer", minimum: 1, default: 1, description: "Result page (1-based)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "hathitrust_search",
+    description:
+      "Look up HathiTrust Digital Library records/volumes via the Bibliographic API. " +
+      "HathiTrust offers no keyword-search API: lookup is by standard identifier " +
+      "(ISBN, OCLC, LCCN, ISSN, HathiTrust item ID, or record number). Get an " +
+      "identifier from loc_search first if you only have a title/author. No API key required.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id_type: { type: "string", enum: ["isbn","oclc","lccn","issn","htid","recordnumber"], description: "Identifier type." },
+        identifier: { type: "string", description: "Identifier value, e.g. ISBN \"0030110408\" or htid \"mdp.39015058510069\"." },
+      },
+      required: ["id_type", "identifier"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -884,6 +939,96 @@ async function congressSearch(args, { fetchImpl, env }) {
   };
 }
 
+async function chroniclingAmericaSearch(args, { fetchImpl }) {
+  const query = requireString(args, "query");
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+  const url = new URL("https://www.loc.gov/collections/chronicling-america/");
+  url.searchParams.set("q", query);
+  url.searchParams.set("fo", "json");
+  url.searchParams.set("c", String(limit));
+  url.searchParams.set("sp", String(page));
+  url.searchParams.set("at", "results,pagination");
+  for (const field of ["start_date", "end_date"]) {
+    const value = args?.[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new ToolError(`"${field}" must be a date in YYYY-MM-DD format.`);
+    }
+    url.searchParams.set(field, value);
+  }
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Chronicling America" });
+  const results = asArray(data.results).slice(0, limit).map((item) => ({
+    id: item.id,
+    title: item.title,
+    date: item.date,
+    url: item.url ?? item.id,
+    lccn: firstString(item.number_lccn) ?? item.number_lccn,
+    place: asArray(item.location).slice(0, 5),
+    snippet: asArray(item.description).join(" ").slice(0, 500) || undefined,
+    image_url: item.image_url,
+  }));
+  return { source: "Chronicling America (Library of Congress)", query, page, total: data.pagination?.of ?? results.length, results };
+}
+
+async function internetArchiveSearch(args, { fetchImpl }) {
+  const query = requireString(args, "query");
+  const mediatype = optionalEnum(args, "mediatype", ["texts","audio","movies","image","software","web","data","collection"], undefined);
+  const limit = optionalInt(args, "limit", { min: 1, max: 100, fallback: 10 });
+  const page = optionalInt(args, "page", { min: 1, max: 100000, fallback: 1 });
+  const url = new URL("https://archive.org/advancedsearch.php");
+  url.searchParams.set("q", mediatype ? `(${query}) AND mediatype:${mediatype}` : query);
+  for (const field of ["identifier","title","creator","date","year","description","subject","collection","mediatype","downloads"]) {
+    url.searchParams.append("fl[]", field);
+  }
+  if (typeof args?.sort === "string" && args.sort.trim() !== "") url.searchParams.append("sort[]", args.sort.trim());
+  url.searchParams.set("rows", String(limit));
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("output", "json");
+  const data = await fetchJson(url.toString(), { fetchImpl, source: "Internet Archive" });
+  const response = data.response ?? {};
+  const results = asArray(response.docs).slice(0, limit).map((doc) => ({
+    identifier: doc.identifier,
+    title: doc.title,
+    creator: asArray(doc.creator),
+    date: doc.date,
+    year: doc.year,
+    mediatype: doc.mediatype,
+    collection: asArray(doc.collection).slice(0, 5),
+    subject: asArray(doc.subject).slice(0, 10),
+    downloads: doc.downloads,
+    description: typeof doc.description === "string" ? doc.description.slice(0, 500) : undefined,
+    url: doc.identifier ? `https://archive.org/details/${doc.identifier}` : undefined,
+  }));
+  return { source: "Internet Archive", query, page, total: response.numFound ?? results.length, results };
+}
+
+async function hathitrustSearch(args, { fetchImpl }) {
+  const idType = optionalEnum(args, "id_type", ["isbn","oclc","lccn","issn","htid","recordnumber"], undefined);
+  if (!idType) throw new ToolError('"id_type" is required: one of isbn, oclc, lccn, issn, htid, recordnumber.');
+  const identifier = requireString(args, "identifier").replace(/\s+/g, "");
+  const url = `https://catalog.hathitrust.org/api/volumes/brief/${idType}/${encodeURIComponent(identifier)}.json`;
+  const data = await fetchJson(url, { fetchImpl, source: "HathiTrust" });
+  const records = Object.entries(data.records ?? {}).map(([recordId, record]) => ({
+    record_id: recordId,
+    title: record.titles?.[0] ?? firstString(record.title),
+    publish_dates: asArray(record.publishDates),
+    oclc: asArray(record.oclcs),
+    isbn: asArray(record.isbns),
+    issn: asArray(record.issns),
+    lccn: asArray(record.lccns),
+    url: record.recordURL ?? `https://catalog.hathitrust.org/Record/${recordId}`,
+  }));
+  const items = asArray(data.items).map((item) => ({
+    item_id: item.itemID ?? item.htid,
+    record_id: item.fromRecord,
+    rights: item.rightsCode ?? item.rights,
+    last_update: item.lastUpdate,
+    url: item.itemURL ?? (item.itemID ? `https://babel.hathitrust.org/cgi/pt?id=${item.itemID}` : undefined),
+  }));
+  return { source: "HathiTrust Digital Library", id_type: idType, identifier, total: records.length, records, items };
+}
+
 const HANDLERS = {
   loc_search: locSearch,
   dpla_search: dplaSearch,
@@ -894,6 +1039,9 @@ const HANDLERS = {
   smithsonian_search: smithsonianSearch,
   europeana_search: europeanaSearch,
   congress_search: congressSearch,
+  chronicling_america_search: chroniclingAmericaSearch,
+  internet_archive_search: internetArchiveSearch,
+  hathitrust_search: hathitrustSearch,
 };
 
 export const TOOL_NAMES = Object.keys(HANDLERS);

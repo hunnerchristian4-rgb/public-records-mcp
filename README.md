@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
 An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives
-Claude — or any MCP client — read-only access to nine major public-records and
+Claude — or any MCP client — read-only access to twelve major public-records and
 open-data sources:
 
 - **Library of Congress** — books, photos, maps, newspapers, manuscripts, audio
@@ -19,6 +19,9 @@ open-data sources:
 - **Smithsonian Open Access** — CC0 records and media from all Smithsonian museums
 - **Europeana** — digitized cultural heritage from European libraries, museums, archives
 - **Congress.gov** — bills, resolutions, and members of the U.S. Congress
+- **Chronicling America** — full-text historic U.S. newspaper pages (1770s–1963)
+- **Internet Archive** — texts, audio, movies, images, software, web captures
+- **HathiTrust** — digitized research-library volumes (identifier lookup)
 
 Zero dependencies. The MCP stdio transport (newline-delimited JSON-RPC 2.0) is
 implemented directly in [`src/server.js`](src/server.js), so there is nothing to
@@ -36,6 +39,9 @@ install beyond Node.js 18+ — no SDK, no build step.
 | `smithsonian_search` | [Smithsonian Open Access](https://www.si.edu/openaccess/devtools) | `SMITHSONIAN_API_KEY` (required) | Search CC0 Smithsonian records/media; supports fielded queries (e.g. `online_media_type:Images AND unit_code:SAAM`). |
 | `europeana_search` | [Europeana](https://pro.europeana.eu/page/search) | `EUROPEANA_API_KEY` (required) | Search European cultural-heritage records; Lucene/fielded query syntax. |
 | `congress_search` | [Congress.gov API](https://api.congress.gov/) | `CONGRESS_API_KEY` (required) | List bills/resolutions or members, narrowed by Congress number and bill type. No upstream keyword search; optional `query` filters the fetched page. |
+| `chronicling_america_search` | [Chronicling America](https://www.loc.gov/collections/chronicling-america/) | None | Full-text search historic newspaper pages; optional `start_date`/`end_date`. |
+| `internet_archive_search` | [Internet Archive](https://archive.org/advancedsearch.php) | None | Search IA catalog; Lucene syntax, optional `mediatype`/`sort`. |
+| `hathitrust_search` | [HathiTrust Bibliographic API](https://www.hathitrust.org/member-libraries/resources-for-librarians/data-resources/bibliographic-api/) | None | Look up records/volumes by ISBN/OCLC/LCCN/ISSN/htid/record number (no upstream keyword search). |
 | `fred_series` | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | `FRED_API_KEY` (required) | Fetch observations for a series (e.g. `UNRATE`, `CPIAUCSL`, `DGS10`), with optional date range, limit, and sort order. Missing values come back as `null`. |
 
 All tools are read-only, validate their arguments, time out after 15 seconds, and
@@ -52,16 +58,13 @@ Keys are read **only** from environment variables; nothing is stored in the repo
 | `DPLA_API_KEY` | `dpla_search` | <https://pro.dp.la/developers/api-key> |
 | `COURTLISTENER_TOKEN` | `courtlistener_search` (optional) | <https://www.courtlistener.com/profile/api-token/> |
 | `CENSUS_API_KEY` | `census_data` (optional) | <https://api.census.gov/data/key_signup.html> |
-| `FRED_API_KEY` | `smithsonian_search` | [Smithsonian Open Access](https://www.si.edu/openaccess/devtools) | `SMITHSONIAN_API_KEY` (required) | Search CC0 Smithsonian records/media; supports fielded queries (e.g. `online_media_type:Images AND unit_code:SAAM`). |
-| `europeana_search` | [Europeana](https://pro.europeana.eu/page/search) | `EUROPEANA_API_KEY` (required) | Search European cultural-heritage records; Lucene/fielded query syntax. |
-| `congress_search` | [Congress.gov API](https://api.congress.gov/) | `CONGRESS_API_KEY` (required) | List bills/resolutions or members, narrowed by Congress number and bill type. No upstream keyword search; optional `query` filters the fetched page. |
-| `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
+| `FRED_API_KEY` | `fred_series` | <https://fredaccount.stlouisfed.org/apikeys> |
 | `NARA_API_KEY` | `nara_search` | Email <Catalog_API@nara.gov>; see <https://www.archives.gov/research/catalog/help/api-getting-started> |
 | `SMITHSONIAN_API_KEY` | `smithsonian_search` | <https://api.data.gov/signup/> |
 | `EUROPEANA_API_KEY` | `europeana_search` | <https://pro.europeana.eu/page/get-api> |
 | `CONGRESS_API_KEY` | `congress_search` | <https://api.congress.gov/sign-up/> |
 
-`loc_search` needs no key at all, so the server is useful immediately.
+`loc_search`, `chronicling_america_search`, `internet_archive_search`, and `hathitrust_search` need no key at all, so the server is useful immediately.
 
 ## Install
 
@@ -126,6 +129,9 @@ Once connected, just ask in natural language — the model picks the tool:
 - “Search Smithsonian Open Access for CC0 portraits of Frederick Douglass.”
 - “Find Europeana records of Vermeer paintings held by the Rijksmuseum.”
 - “List the latest House bills in the 119th Congress.”
+- “Search Chronicling America for newspaper mentions of John Smith in Chester County, 1865–1870.”
+- “Find Internet Archive texts on South Carolina genealogy.”
+- “Look up OCLC 424023 in HathiTrust — is there a full-view copy?”
 - “Pull monthly UNRATE from FRED since 2020 and chart the trend.”
 
 See [`examples/prompts.md`](examples/prompts.md) for more, and
@@ -160,6 +166,15 @@ client that spawns the server and calls `tools/list` / `tools/call` over stdio.
 
 // congress_search  (resource: "bills" | "members")
 { "resource": "bills", "congress": 119, "bill_type": "hr", "limit": 20 }
+
+// chronicling_america_search
+{ "query": "John Smith Chester", "start_date": "1865-01-01", "end_date": "1870-12-31" }
+
+// internet_archive_search
+{ "query": "South Carolina genealogy", "mediatype": "texts", "sort": "downloads desc" }
+
+// hathitrust_search  (identifier lookup; no keyword search upstream)
+{ "id_type": "oclc", "identifier": "424023" }
 
 // fred_series
 { "series_id": "UNRATE", "observation_start": "2020-01-01", "sort_order": "asc" }
@@ -199,7 +214,7 @@ const result = await callTool("loc_search", { query: "Sanborn maps" });
   theirs. Please be a good citizen of these free public APIs.
 - This project is not affiliated with the Library of Congress, DPLA, Free Law
   Project, the Census Bureau, the Federal Reserve, the National Archives, the
-  Smithsonian Institution, Europeana, or Congress.gov.
+  Smithsonian Institution, Europeana, Congress.gov, the Internet Archive, or HathiTrust.
 
 ## Contributing
 

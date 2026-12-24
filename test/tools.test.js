@@ -17,10 +17,10 @@ function mockFetch(body, { ok = true, status = 200 } = {}) {
   return { fetchImpl, calls };
 }
 
-test("advertises exactly nine tools with JSON schemas", () => {
+test("advertises exactly twelve tools with JSON schemas", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((t) => t.name),
-    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search", "smithsonian_search", "europeana_search", "congress_search"],
+    ["loc_search", "dpla_search", "courtlistener_search", "census_data", "fred_series", "nara_search", "smithsonian_search", "europeana_search", "congress_search", "chronicling_america_search", "internet_archive_search", "hathitrust_search"],
   );
   for (const tool of TOOL_DEFINITIONS) {
     assert.equal(tool.inputSchema.type, "object");
@@ -434,4 +434,37 @@ test("congress_search without a key fails gracefully and names the env var", asy
     (err) => err instanceof ToolError && /CONGRESS_API_KEY/.test(err.message),
   );
   assert.equal(calls.length, 0, "must not call the API without a key");
+});
+
+test("chronicling_america_search queries loc.gov collection without a key", async () => {
+  const { fetchImpl, calls } = mockFetch({ pagination: { of: 12 }, results: [{ id: "https://www.loc.gov/resource/sn1/1870-01-01/ed-1/?sp=1", title: "The Chester Reporter", date: "1870-01-01", url: "https://www.loc.gov/resource/sn1/", number_lccn: ["sn1"], location: ["chester", "south carolina"], description: ["OCR text here"] }] });
+  const out = await callTool("chronicling_america_search", { query: "John Smith", start_date: "1865-01-01", end_date: "1870-12-31", limit: 5 }, { fetchImpl, env: {} });
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/collections/chronicling-america/");
+  assert.equal(url.searchParams.get("fo"), "json");
+  assert.equal(url.searchParams.get("start_date"), "1865-01-01");
+  assert.equal(out.total, 12);
+  assert.equal(out.results[0].lccn, "sn1");
+  assert.equal(out.results[0].snippet, "OCR text here");
+});
+
+test("internet_archive_search queries advancedsearch without a key", async () => {
+  const { fetchImpl, calls } = mockFetch({ response: { numFound: 3, docs: [{ identifier: "chesterhistory", title: "History of Chester County", creator: ["Doe, Jane"], year: 1900, mediatype: "texts", collection: ["americana"], downloads: 42 }] } });
+  const out = await callTool("internet_archive_search", { query: "Chester County history", mediatype: "texts", sort: "downloads desc" }, { fetchImpl, env: {} });
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://archive.org/advancedsearch.php");
+  assert.match(url.searchParams.get("q"), /mediatype:texts/);
+  assert.equal(url.searchParams.get("output"), "json");
+  assert.ok(url.searchParams.getAll("fl[]").includes("identifier"));
+  assert.equal(out.total, 3);
+  assert.equal(out.results[0].url, "https://archive.org/details/chesterhistory");
+});
+
+test("hathitrust_search looks up by identifier without a key", async () => {
+  const { fetchImpl, calls } = mockFetch({ records: { "000578050": { titles: ["Example Title"], publishDates: ["1901"], oclcs: ["424023"], recordURL: "https://catalog.hathitrust.org/Record/000578050" } }, items: [{ itemID: "mdp.39015058510069", fromRecord: "000578050", rightsCode: "pd", itemURL: "https://babel.hathitrust.org/cgi/pt?id=mdp.39015058510069" }] });
+  const out = await callTool("hathitrust_search", { id_type: "oclc", identifier: "424023" }, { fetchImpl, env: {} });
+  assert.equal(calls[0].url, "https://catalog.hathitrust.org/api/volumes/brief/oclc/424023.json");
+  assert.equal(out.records[0].title, "Example Title");
+  assert.equal(out.items[0].rights, "pd");
+  await assert.rejects(callTool("hathitrust_search", { identifier: "x" }, { fetchImpl, env: {} }), /id_type/);
 });
