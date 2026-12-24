@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="370" viewBox="0 0 860 370" role="img" aria-label="public-records-mcp — terminal demo">
+<title>public-records-mcp — terminal demo</title>
+<style>
+text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;white-space:pre}
+@keyframes show{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.cursor{animation:blink 1s step-end 8.4s infinite}
+.l0{opacity:0;animation:show .4s ease 0.3s forwards}
+.l1{opacity:0;animation:show .4s ease 1.2s forwards}
+.l2{opacity:0;animation:show .4s ease 2.0s forwards}
+.l3{opacity:0;animation:show .4s ease 2.7s forwards}
+.l4{opacity:0;animation:show .4s ease 3.3s forwards}
+.l5{opacity:0;animation:show .4s ease 3.6s forwards}
+.l6{opacity:0;animation:show .4s ease 4.3s forwards}
+.l7{opacity:0;animation:show .4s ease 5.2s forwards}
+.l8{opacity:0;animation:show .4s ease 5.9s forwards}
+.l9{opacity:0;animation:show .4s ease 6.8s forwards}
+.l10{opacity:0;animation:show .4s ease 7.8s forwards}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;opacity:1!important}}
+</style>
+<rect width="860" height="370" rx="12" fill="#0d1117"/>
+<rect width="860" height="40" rx="12" fill="#161b22"/><rect y="28" width="860" height="12" fill="#161b22"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f56"/><circle cx="44" cy="20" r="6" fill="#ffbd2e"/><circle cx="64" cy="20" r="6" fill="#27c93f"/>
+<text x="430" y="25" fill="#8b949e" text-anchor="middle" font-size="13">public-records-mcp — terminal demo</text>
+<text x="24" y="84" fill="#3fb950" class="l0">$ npx -y public-records-mcp   # MCP server on stdio</text>
+<text x="24" y="110" fill="#8b949e" class="l1">→ initialize  {&quot;protocolVersion&quot;:&quot;2024-11-05&quot;, …}</text>
+<text x="24" y="136" fill="#e6edf3" class="l2">← 18 tools: loc_search · nara_search · courtlistener_search</text>
+<text x="24" y="162" fill="#e6edf3" class="l3">            chronicling_america_search · sec_edgar_search …</text>
+<text x="24" y="188" fill="#e6edf3" class="l4"></text>
+<text x="24" y="214" fill="#58a6ff" class="l5">You: &quot;Search NARA for Freedmen&#x27;s Bureau labor contracts</text>
+<text x="24" y="240" fill="#58a6ff" class="l6">      in Chester County, and cite the catalog URLs.&quot;</text>
+<text x="24" y="266" fill="#d29922" class="l7">Claude → nara_search {&quot;query&quot;:&quot;Freedmen&#x27;s Bureau labor</text>
+<text x="24" y="292" fill="#d29922" class="l8">         contract Chester County&quot;,&quot;limit&quot;:5}</text>
+<text x="24" y="318" fill="#e6edf3" class="l9">← normalized JSON: title · date · record group · URL</text>
+<text x="24" y="344" fill="#8b949e" class="l10">9 tools need no API key · read-only · zero dependencies</text>
+<rect x="24" y="356" width="9" height="16" fill="#3fb950" class="cursor"/>
+</svg>

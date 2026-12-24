@@ -86,7 +86,7 @@ Then just ask:
 - “Full-text search SEC EDGAR for 10-K filings mentioning climate risk since 2024.”
 
 Want all 18? Add an `env` block with free keys — see [API keys](#api-keys)
-and the full config in [Setup in your MCP client](#setup-in-your-mcp-client) below.
+and the full config in [Install](#install) below.
 
 > **Companion CLI:** [search-person](https://github.com/hunnerchristian4-rgb/search-person)
 > runs one name across these same sources (11 by default, 18 selectable)
