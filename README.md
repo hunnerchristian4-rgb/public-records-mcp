@@ -57,13 +57,12 @@ Bonus, also usable with no key (a free key only raises rate limits):
 ### One-liner
 
 ```sh
-npx -y github:hunnerchristian4-rgb/public-records-mcp
+npx -y public-records-mcp
 ```
 
-That runs the stdio MCP server straight from GitHub — nothing to clone.
-(Once the package is published to npm, the shorter
-`npx -y public-records-mcp` will work too; it is not on the registry yet,
-so use the `github:` form today.)
+That runs the stdio MCP server straight from npm — nothing to clone.
+(The `npx -y github:hunnerchristian4-rgb/public-records-mcp` form also
+works and tracks the `main` branch.)
 
 Prefer a clone? `git clone https://github.com/hunnerchristian4-rgb/public-records-mcp && cd public-records-mcp && npm test` — zero dependencies, Node.js 18+ only.
 
@@ -77,7 +76,7 @@ no `env` block, no keys:
   "mcpServers": {
     "public-records": {
       "command": "npx",
-      "args": ["-y", "github:hunnerchristian4-rgb/public-records-mcp"]
+      "args": ["-y", "public-records-mcp"]
     }
   }
 }
@@ -86,7 +85,7 @@ no `env` block, no keys:
 Claude Code equivalent:
 
 ```sh
-claude mcp add public-records -- npx -y github:hunnerchristian4-rgb/public-records-mcp
+claude mcp add public-records -- npx -y public-records-mcp
 ```
 
 Then just ask:
@@ -114,7 +113,7 @@ docker run --rm -i ghcr.io/hunnerchristian4-rgb/public-records-mcp:latest
 ```
 
 - **GHCR:** <https://github.com/hunnerchristian4-rgb/public-records-mcp/pkgs/container/public-records-mcp>
-- **Docker Hub:** <https://hub.docker.com/r/hunnerchristian4rgb/public-records-mcp> (repository created; GHCR above is the published image)
+- **Docker Hub:** <https://hub.docker.com/r/hunnerchristian4rgb/public-records-mcp> (multi-arch image published, same image as GHCR above)
 - **Hugging Face Space (demo):** <https://huggingface.co/spaces/findsapientia/public-records-mcp>
 - **AlternativeTo:** <https://alternativeto.net/software/public-records-mcp/> (submitted, pending review)
 - **Cite / archive:** DOI [10.5281/zenodo.25614797](https://doi.org/10.5281/zenodo.25614797) (concept DOI [10.5281/zenodo.25614296](https://doi.org/10.5281/zenodo.25614296))
