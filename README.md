@@ -13,6 +13,7 @@
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-hunnerchristian4rgb%2Fpublic--records--mcp-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/hunnerchristian4rgb/public-records-mcp)
 [![Hugging Face Space](https://img.shields.io/badge/Hugging%20Face-Space-yellow)](https://huggingface.co/spaces/findsapientia/public-records-mcp)
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-public--records--mcp-lightgrey)](https://alternativeto.net/software/public-records-mcp/)
+[![M8ven Score](https://m8ven.ai/badge/mcp/hunnerchristian4-rgb/public-records-mcp)](https://m8ven.ai/mcp/hunnerchristian4-rgb/public-records-mcp?s=readme)
 
 
 **18 public-records tools for Claude or any MCP client — Library of Congress, NARA, CourtListener, Census, FRED and more, with zero dependencies.**
