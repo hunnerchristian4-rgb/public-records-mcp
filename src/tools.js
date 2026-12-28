@@ -27,6 +27,12 @@ const LOC_TIMEOUT_MS = 45_000;
 export const TOOL_DEFINITIONS = [
   {
     name: "loc_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search the Library of Congress digital collections (books, photos, maps, " +
       "newspapers, manuscripts, audio, and more). No API key required.",
@@ -73,6 +79,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "dpla_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search the Digital Public Library of America (DPLA), which aggregates " +
       "metadata from libraries, archives, and museums across the United States. " +
@@ -104,6 +116,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "courtlistener_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search CourtListener (Free Law Project) for court opinions, RECAP/PACER " +
       "dockets and documents, and judges. Works without a token at lower rate " +
@@ -143,6 +161,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "census_data",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Fetch U.S. Census Bureau data (ACS, decennial census, and other datasets) " +
       "for a set of variables and a geography. Works without a key at lower rate " +
@@ -189,6 +213,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "fred_series",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Fetch observations for a FRED (Federal Reserve Economic Data, St. Louis Fed) " +
       "time series, e.g. UNRATE (unemployment rate) or CPIAUCSL (consumer price index). " +
@@ -229,6 +259,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "nara_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search the U.S. National Archives Catalog (NARA) — descriptions of federal " +
       "records, photographs, film, maps, and artifacts from every agency and " +
@@ -256,6 +292,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "smithsonian_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search Smithsonian Open Access — millions of CC0 records and media from all " +
       "Smithsonian museums and research units. Supports fielded queries, e.g. " +
@@ -288,6 +330,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "europeana_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search Europeana — tens of millions of digitized cultural-heritage records " +
       "from European libraries, museums, and archives. Supports Lucene syntax and " +
@@ -320,6 +368,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "congress_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Browse U.S. Congress data from Congress.gov: bills/resolutions or members, " +
       "optionally narrowed by Congress number and bill type. The upstream API has " +
@@ -371,6 +425,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "chronicling_america_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Full-text search Chronicling America, the Library of Congress archive of " +
       "historic U.S. newspaper pages (1770s-1963). No API key required. " +
@@ -390,6 +450,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "internet_archive_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search the Internet Archive catalog (texts, audio, movies, images, software, " +
       "web captures). No API key required. Supports Lucene syntax, e.g. " +
@@ -409,6 +475,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "hathitrust_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Look up HathiTrust Digital Library records/volumes via the Bibliographic API. " +
       "HathiTrust offers no keyword-search API: lookup is by standard identifier " +
@@ -426,6 +498,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "wikipedia_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search Wikipedia articles (REST API). No API key required. " +
       "PRIVACY: " + "Public figures and public records only: do not use this to profile private individuals or to collect personal data about living people who are not public figures.",
@@ -442,6 +520,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "fec_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search Federal Election Commission (OpenFEC) candidate and committee records. " +
       "Requires the FEC_API_KEY environment variable (free api.data.gov key; the same " +
@@ -461,6 +545,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "sec_edgar_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Full-text search SEC EDGAR filings since 2001 (efts.sec.gov). No API key " +
       "required; a descriptive User-Agent is sent per SEC fair-access policy " +
@@ -482,6 +572,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "federal_register_search",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     description:
       "Search the Federal Register (rules, proposed rules, notices, presidential " +
       "documents) via federalregister.gov. No API key required. " +
@@ -501,6 +597,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "property_records_links",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description:
       "Link-out guidance for official county property records (deeds, tax/assessment) " +
       "in New York and Florida. HONEST NOTE: there is no free nationwide property " +
@@ -520,6 +622,12 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "business_registry_links",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description:
       "Link-out guidance for official business-entity registries: New York Dept. of " +
       "State and Delaware Division of Corporations (plus Florida Sunbiz). HONEST NOTE: " +

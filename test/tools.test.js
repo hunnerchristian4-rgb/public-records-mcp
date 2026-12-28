@@ -26,6 +26,14 @@ test("advertises exactly eighteen tools with JSON schemas", () => {
     assert.equal(tool.inputSchema.type, "object");
     assert.ok(tool.description.length > 20);
     assert.ok(Array.isArray(tool.inputSchema.required));
+    // All handlers are read-only; link builders never fetch (closed world),
+    // search tools query external public APIs (open world).
+    assert.deepEqual(tool.annotations, {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: !tool.name.endsWith("_links"),
+    });
   }
 });
 
